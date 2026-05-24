@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Piazza Italia - POS Restaurante</title>
+    
+    <link rel="stylesheet" href="styles.css">
+    
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="firebase.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <img id="app-logo" src="logo.png" alt="Piazza Italia" class="sidebar-logo" onerror="this.src='https://placehold.co/100x100?text=PI';">
+                <div class="sidebar-title-container">
+                    <h1 class="sidebar-main-title">Piazza</h1>
+                    <h2 class="sidebar-sub-title">Italia</h2>
+                </div>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <button class="nav-item active" data-section="dashboard">
+                    <i data-lucide="layout-dashboard"></i> <span>Dashboard</span>
+                </button>
+                <button class="nav-item" data-section="pos">
+                    <i data-lucide="shopping-cart"></i> <span>Punto de Venta</span>
+                </button>
+                <button class="nav-item" data-section="raw-materials">
+                    <i data-lucide="archive"></i> <span>Materia Prima</span>
+                </button>
+                <button class="nav-item" data-section="inventory">
+                    <i data-lucide="package"></i> <span>Productos</span>
+                </button>
+                <button class="nav-item" data-section="tables">
+                    <i data-lucide="grid"></i> <span>Mesas</span>
+                </button>
+                <button class="nav-item" data-section="waiters">
+                    <i data-lucide="users"></i> <span>Meseros</span>
+                </button>
+                <button class="nav-item" data-section="purchases">
+                    <i data-lucide="shopping-bag"></i> <span>Compras Diarias</span>
+                </button>
+                <button class="nav-item" data-section="invoices">
+                    <i data-lucide="file-text"></i> <span>Facturas</span>
+                </button>
+                <button class="nav-item" data-section="special-orders">
+                    <i data-lucide="calendar"></i> <span>Pedidos Especiales</span>
+                </button>
+                <button class="nav-item" data-section="reports">
+                    <i data-lucide="bar-chart-3"></i> <span>Reportes</span>
+                </button>
+                <button class="nav-item" data-section="settings">
+                    <i data-lucide="settings"></i> <span>Configuración</span>
+                </button>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <div id="app-clock" class="sidebar-clock">00:00:00</div>
+                <div class="sidebar-user">
+                    <i data-lucide="user" class="user-icon"></i>
+                    <div class="user-info">
+                        <span class="user-name" id="sidebar-user-name">Iniciando...</span>
+                        <span class="user-role" id="sidebar-user-role"></span>
+                    </div>
+                </div>
+                <button id="btn-logout" class="btn btn-sm btn-outline" style="margin-top:4px;width:100%;font-size:11px;"><i data-lucide="log-out"></i> Cerrar Sesión</button>
+            </div>
+        </aside>
+        <div id="sidebar-overlay" class="sidebar-overlay"></div>
+
+        <main class="main-content">
+            <button id="sidebar-toggle" class="sidebar-toggle"><i data-lucide="menu"></i></button>
+            <section id="section-dashboard" class="content-section active">
+                <div class="section-header">
+                    <h2>Vista General (Dashboard)</h2>
+                    <button id="btn-show-monthly-stats" class="btn btn-primary"><i data-lucide="calendar-days"></i> Estadísticas Mensuales</button>
+                </div>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon sales"><i data-lucide="trending-up"></i></div>
+                        <div class="stat-info">
+                            <h3>Ventas del Día</h3>
+                            <p id="dash-day-sales">L 0.00</p>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon orders"><i data-lucide="shopping-bag"></i></div>
+                        <div class="stat-info">
+                            <h3>Facturas Emitidas</h3>
+                            <p id="dash-day-orders">0</p>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon inventory-val"><i data-lucide="boxes"></i></div>
+                        <div class="stat-info">
+                            <h3>Valor de Inventario</h3>
+                            <p id="dash-inv-value">L 0.00</p>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon low-stock"><i data-lucide="alert-triangle"></i></div>
+                        <div class="stat-info">
+                            <h3>Productos por Agotarse</h3>
+                            <p id="dash-low-stock">0</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dashboard-charts-grid">
+                    <div class="chart-container">
+                        <h3>Ventas de la Semana</h3>
+                        <div class="chart-wrapper"><canvas id="chart-sales-weekly"></canvas></div>
+                    </div>
+                    <div class="chart-container">
+                        <h3>Categorías Más Vendidas</h3>
+                        <div class="chart-wrapper"><canvas id="chart-categories-pie"></canvas></div>
+                    </div>
+                </div>
+
+                <div class="dashboard-tables-grid">
+                    <div class="table-container">
+                        <h3>Últimas Facturas</h3>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>N° Factura</th>
+                                    <th>Cliente</th>
+                                    <th>Total</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dash-latest-invoices">
+                                </tbody>
+                        </table>
+                    </div>
+                    <div class="table-container">
+                        <h3>Alertas de Inventario Bajo</h3>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Código</th>
+                                    <th>Producto</th>
+                                    <th>Stock Actual</th>
+                                    <th>Mínimo</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dash-low-stock-table">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section id="section-pos" class="content-section">
+                <div class="pos-container">
+                    <div class="pos-products-panel">
+                        <div class="pos-filter-bar">
+                            <div class="search-box">
+                                <i data-lucide="search"></i>
+                                <input type="text" id="pos-search-input" placeholder="Buscar producto por nombre o código...">
+                            </div>
+                            <select id="pos-category-filter" class="form-control">
+                                <option value="all">Todas las Categorías</option>
+                            </select>
+                        </div>
+                        <div id="pos-products-grid" class="products-grid">
+                            </div>
+                    </div>
+
+                    <div class="pos-cart-panel">
+                        <div class="cart-header">
+                            <h3>Detalle de Venta</h3>
+                            <div class="cart-header-inline">
+                                <div class="header-diner-wrap">
+                                    <span>Com:</span>
+                                    <select id="pos-diner-select" class="form-control" style="width:60px;">
+                                        <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                                        <option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option>
+                                    </select>
+                                </div>
+                                <div class="header-waiter-wrap">
+                                    <span>Mes:</span>
+                                    <select id="pos-waiter-select" class="form-control"><option value="">Sin Mesero</option></select>
+                                </div>
+                            </div>
+                            <button id="btn-clear-cart" class="btn btn-sm btn-danger"><i data-lucide="trash-2"></i> Limpiar</button>
+                        </div>
+                        
+                        <div class="cart-customer-section">
+                            <div class="form-group-inline">
+                                <input type="text" id="pos-customer-rtn" placeholder="RTN Cliente (Opcional)" class="form-control">
+                                <input type="text" id="pos-customer-name" placeholder="Consumidor Final" class="form-control">
+                            </div>
+                            <div style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                                <select id="pos-table-select" class="form-control"><option value="">Seleccionar Mesa</option></select>
+                                <select id="pos-price-type" class="form-control"><option value="price">Precio Normal</option><option value="price2">Precio 2</option><option value="price3">Precio 3</option></select>
+                            </div>
+                        </div>
+
+                        <div class="cart-items-container">
+                            <table class="cart-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width:50%;">Producto</th>
+                                        <th style="width:80px;">Precio</th>
+                                        <th style="width:100px;">Cant.</th>
+                                        <th style="width:100px;">Subtotal</th>
+                                        <th style="width:40px;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cart-items-tbody">
+                                    </tbody>
+                            </table>
+                        </div>
+
+                        <div class="cart-summary">
+                            <div class="summary-row"><span>Subtotal:</span><span id="cart-subtotal">L 0.00</span></div>
+                            <div class="summary-row"><span>Descuento:</span><input type="number" id="cart-discount" value="0" min="0" step="any" class="form-control inline-input"></div>
+                            <div class="summary-row"><span>ISV (15%):</span><span id="cart-isv">L 0.00</span></div>
+                            <div class="summary-row total"><span>Total a Pagar:</span><span id="cart-total">L 0.00</span></div>
+                        </div>
+
+                        <div class="cart-actions" style="display:flex;flex-direction:column;gap:8px;">
+                            <button id="btn-send-kitchen" class="btn btn-primary btn-block"><i data-lucide="send"></i> Enviar a Cocina</button>
+                            <button id="btn-checkout" class="btn btn-success btn-block btn-lg"><i data-lucide="banknote"></i> PROCESAR PAGO (F8)</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="section-raw-materials" class="content-section">
+                <div class="section-header">
+                    <h2>Inventario de Materia Prima</h2>
+                    <div class="action-buttons">
+                        <button id="btn-add-raw-material" class="btn btn-success"><i data-lucide="plus"></i> Nueva Materia Prima</button>
+                    </div>
+                </div>
+                <div class="filter-card">
+                    <div class="search-box">
+                        <i data-lucide="search"></i>
+                        <input type="text" id="raw-search-input" placeholder="Buscar materia prima...">
+                    </div>
+                </div>
+                <div class="table-container-main">
+                    <table class="data-table-main">
+                        <thead>
+                            <tr>
+                                <th>Código</th>
+                                <th>Descripción</th>
+                                <th>Unidad</th>
+                                <th>Costo Unit.</th>
+                                <th>Stock</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="raw-materials-tbody">
+                            </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="section-inventory" class="content-section">
+                <div class="section-header">
+                    <h2>Control de Inventario de Productos</h2>
+                    <div class="action-buttons">
+                        <button id="btn-add-product" class="btn btn-success"><i data-lucide="plus"></i> Nuevo Producto</button>
+                        <button id="btn-export-excel" class="btn btn-outline"><i data-lucide="download"></i> Exportar Excel</button>
+                    </div>
+                </div>
+                <div class="filter-card">
+                    <div class="search-box">
+                        <i data-lucide="search"></i>
+                        <input type="text" id="inv-search-input" placeholder="Buscar por código o descripción...">
+                    </div>
+                </div>
+                <div class="table-container-main">
+                    <table class="data-table-main">
+                        <thead>
+                            <tr>
+                                <th>Código</th>
+                                <th>Descripción</th>
+                                <th>Categoría</th>
+                                <th>Costo</th>
+                                <th>P. Detalle</th>
+                                <th>P. Mayorista</th>
+                                <th>Stock</th>
+                                <th>Impuesto</th>
+                                <th>Receta</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventory-table-tbody">
+                            </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- SECTION: Tables Management -->
+            <section id="section-tables" class="content-section">
+                <div class="section-header">
+                    <h2>Gestión de Mesas</h2>
+                    <div class="action-buttons">
+                        <button id="btn-add-table" class="btn btn-success"><i data-lucide="plus"></i> Nueva Mesa</button>
+                    </div>
+                </div>
+                <div class="filter-card">
+                    <div class="search-box">
+                        <i data-lucide="search"></i>
+                        <input type="text" id="table-search-input" placeholder="Buscar mesa...">
+                    </div>
+                </div>
+                <div class="table-container-main">
+                    <table class="data-table-main">
+                        <thead>
+                            <tr>
+                                <th>N° Mesa</th>
+                                <th>Capacidad</th>
+                                <th>Ubicación</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tables-tbody">
+                            </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="section-purchases" class="content-section">
+                <div class="section-header">
+                    <h2>Compras Diarias</h2>
+                    <div class="action-buttons">
+                        <button id="btn-add-purchase" class="btn btn-success"><i data-lucide="plus"></i> Nueva Compra</button>
+                        <button id="btn-toggle-purchase-history" class="btn btn-outline"><i data-lucide="clock"></i> Ver Historial</button>
+                    </div>
+                </div>
+                <div class="filter-card">
+                    <div class="search-box">
+                        <i data-lucide="search"></i>
+                        <input type="text" id="purchase-search-input" placeholder="Buscar compra...">
+                    </div>
+                    <div id="purchase-showing-badge" style="font-size:12px;color:var(--text-muted);margin-top:4px;"></div>
+                </div>
+                <div class="table-container-main">
+                    <table class="data-table-main">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Monto</th>
+                                <th>Descripción</th>
+                                <th>Registrado por</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="purchases-tbody">
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <div id="modal-purchase" class="modal-backdrop">
+                <div class="modal-box" style="max-width: 450px;">
+                    <div class="modal-header">
+                        <h3 id="purchase-modal-title">Registrar Compra</h3>
+                        <button id="btn-close-purchase-modal" class="modal-close-btn">&times;</button>
+                    </div>
+                    <form id="purchase-form">
+                        <div class="modal-body">
+                            <input type="hidden" id="purchase-id">
+                            <div class="form-group">
+                                <label>Monto (L)</label>
+                                <input type="number" id="purchase-amount" class="form-control" step="0.01" min="0" required placeholder="0.00">
+                            </div>
+                            <div class="form-group">
+                                <label>Descripción</label>
+                                <textarea id="purchase-description" class="form-control" required placeholder="Describa la compra..."></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>Fecha</label>
+                                <input type="date" id="purchase-date" class="form-control" required>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" id="btn-cancel-purchase-modal" class="btn btn-outline">Cancelar</button>
+                            <button type="submit" class="btn btn-success">Guardar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <section id="section-invoices" class="content-section">
+                <div class="section-header">
+                    <h2>Historial de Facturación</h2>
+                    <div class="action-buttons">
+                        <button id="btn-export-invoices-excel" class="btn btn-outline"><i data-lucide="file-down"></i> Exportar Excel</button>
+                    </div>
+                </div>
+                <div class="table-container-main">
+                    <table class="data-table-main">
+                        <thead>
+                            <tr>
+                                <th>N° Factura</th>
+                                <th>Fecha/Hora</th>
+                                <th>Cliente</th>
+                                <th>Mesa</th>
+                                <th>Mesero</th>
+                                <th>RTN</th>
+                                <th>Subtotal</th>
+                                <th>Total</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="invoices-table-tbody">
+                            </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- SECTION: Waiters -->
+            <section id="section-waiters" class="content-section">
+                <div class="section-header">
+                    <h2>Gestión de Meseros</h2>
+                    <div class="action-buttons">
+                        <button id="btn-add-waiter" class="btn btn-success"><i data-lucide="plus"></i> Nuevo Mesero</button>
+                    </div>
+                </div>
+                <div class="filter-card">
+                    <div class="search-box">
+                        <i data-lucide="search"></i>
+                        <input type="text" id="waiter-search-input" placeholder="Buscar mesero...">
+                    </div>
+                </div>
+                <div class="table-container-main">
+                    <table class="data-table-main">
+                        <thead>
+                            <tr>
+                                <th>Nombre</th>
+                                <th>Teléfono</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="waiters-table-tbody">
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- MODAL: Waiter -->
+            <div id="modal-waiter" class="modal-backdrop">
+                <div class="modal-box" style="max-width: 450px;">
+                    <div class="modal-header">
+                        <h3 id="waiter-modal-title">Registrar Mesero</h3>
+                        <button id="btn-close-waiter-modal" class="modal-close-btn">&times;</button>
+                    </div>
+                    <form id="waiter-form">
+                        <div class="modal-body">
+                            <input type="hidden" id="waiter-id">
+                            <div class="form-group">
+                                <label>Nombre Completo</label>
+                                <input type="text" id="waiter-name" class="form-control" required placeholder="Ej: Juan Pérez">
+                            </div>
+                            <div class="form-group">
+                                <label>Teléfono</label>
+                                <input type="text" id="waiter-phone" class="form-control" placeholder="Ej: 9999-8888">
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" id="btn-cancel-waiter-modal" class="btn btn-outline">Cancelar</button>
+                            <button type="submit" class="btn btn-success">Guardar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <section id="section-special-orders" class="content-section">
+                <div class="section-header">
+                    <h2>Pedidos</h2>
+                    <div style="display:flex;gap:8px;">
+                        <button id="btn-close-day-orders" class="btn btn-outline"><i data-lucide="archive"></i> Cerrar Pedidos del Día</button>
+                        <button id="btn-add-order" class="btn btn-success"><i data-lucide="plus"></i> Registrar Pedido</button>
+                    </div>
+                </div>
+                <div class="orders-kanban-board">
+                    <div class="kanban-column">
+                        <div class="kanban-header pendiente">Pendientes</div>
+                        <div id="orders-pending-container" class="kanban-tasks"></div>
+                    </div>
+                    <div class="kanban-column">
+                        <div class="kanban-header producción">En Proceso</div>
+                        <div id="orders-production-container" class="kanban-tasks"></div>
+                    </div>
+                    <div class="kanban-column">
+                        <div class="kanban-header listo">Listos</div>
+                        <div id="orders-ready-container" class="kanban-tasks"></div>
+                    </div>
+                    <div class="kanban-column">
+                        <div class="kanban-header entregado">Finalizados</div>
+                        <div id="orders-delivered-container" class="kanban-tasks"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="section-reports" class="content-section">
+                <div class="section-header">
+                    <h2>Reportes y Cierre de Caja</h2>
+                </div>
+                <div class="reports-grid" style="grid-template-columns:1fr 1fr;">
+                    <div class="report-card">
+                        <h3><i data-lucide="file-spreadsheet"></i> Cierre de Caja Diario (X)</h3>
+                        <p>Genera el desglose completo de ventas del día actual, métodos de pago, impuestos y totales.</p>
+                        <button id="btn-generar-cierre" class="btn btn-primary btn-block"><i data-lucide="calculator"></i> Generar Cierre de Caja</button>
+                    </div>
+                    <div class="report-card">
+                        <h3><i data-lucide="calendar-range"></i> Reporte por Fechas</h3>
+                        <p>Genere un reporte detallado seleccionando un rango de fechas específico.</p>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+                            <input type="date" id="rep-date-from" class="form-control">
+                            <input type="date" id="rep-date-to" class="form-control">
+                        </div>
+                        <button id="btn-generar-reporte-fechas" class="btn btn-outline btn-block"><i data-lucide="search"></i> Generar Reporte</button>
+                    </div>
+                </div>
+                    <div id="reporte-inline-area" style="display:none;margin-top:16px;">
+                    <div class="report-card" style="margin-bottom:16px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <h3 style="margin:0;"><i data-lucide="file-spreadsheet"></i> <span id="reporte-inline-title">Resultado</span></h3>
+                            <div style="display:flex;gap:6px;">
+                                <button class="btn btn-sm btn-outline" id="btn-print-reporte-inline" style="font-size:12px;"><i data-lucide="printer"></i> Imprimir</button>
+                                <button class="btn btn-sm btn-outline" id="btn-cerrar-reporte-inline" style="font-size:12px;">Cerrar</button>
+                            </div>
+                        </div>
+                        <div id="reporte-inline-content" style="font-size:13px;"></div>
+                        <div id="reporte-inline-actions" style="margin-top:12px;text-align:center;"></div>
+                    </div>
+                </div>
+                <div id="cierre-history-area" class="report-card" style="margin-top:16px;max-height:260px;overflow-y:auto;">
+                    <h3><i data-lucide="history"></i> Últimos Cierres</h3>
+                    <div id="cierre-history-list" style="font-size:13px;"></div>
+                </div>
+                <div class="report-card" style="margin-top:16px;">
+                    <h3><i data-lucide="clock"></i> Tiempos de Preparación</h3>
+                    <p>Estadísticas de tiempo desde que un pedido entra a cocina/producción hasta que se marca como listo.</p>
+                    <div id="tiempos-stats-summary" style="display:flex;gap:16px;margin-bottom:12px;flex-wrap:wrap;"></div>
+                    <div style="max-height:300px;overflow-y:auto;margin-bottom:12px;">
+                        <table class="data-table" style="font-size:12px;">
+                            <thead><tr><th>Pedido</th><th>Mesa/Cliente</th><th>Producto</th><th>Inicio</th><th>Listo</th><th>Minutos</th></tr></thead>
+                            <tbody id="tiempos-table-body"></tbody>
+                        </table>
+                    </div>
+                    <button id="btn-export-tiempos" class="btn btn-outline"><i data-lucide="file-down"></i> Exportar a Excel</button>
+                </div>
+            </section>
+
+            <section id="section-settings" class="content-section">
+                <div class="section-header">
+                    <h2>Configuración del Sistema</h2>
+                </div>
+                <div class="settings-container">
+                    <form id="settings-form" class="settings-card">
+                        <h3>Datos del Establecimiento & SAR</h3>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>Nombre de la Empresa</label>
+                                <input type="text" id="set-company-name" class="form-control" value="Piazza Italia">
+                            </div>
+                            <div class="form-group">
+                                <label>RTN de la Empresa</label>
+                                <input type="text" id="set-company-rtn" class="form-control" value="07031992001425">
+                            </div>
+                            <div class="form-group col-span-2">
+                                <label>Dirección</label>
+                                <input type="text" id="set-company-address" class="form-control" value="Zona Centro, El Paraíso, Honduras">
+                            </div>
+                            <div class="form-group">
+                                <label>Correo Electrónico</label>
+                                <input type="email" id="set-company-email" class="form-control" placeholder="info@ejemplo.com">
+                            </div>
+                            <div class="form-group">
+                                <label>CAI Autorizado</label>
+                                <input type="text" id="set-cai" class="form-control" value="3A4F6D-7B8C2E-91011A-BCDEFF">
+                            </div>
+                            <div class="form-group">
+                                <label>Rango Inicial</label>
+                                <input type="text" id="set-range-start" class="form-control" value="000-001-01-00001001">
+                            </div>
+                            <div class="form-group">
+                                <label>Rango Final</label>
+                                <input type="text" id="set-range-end" class="form-control" value="000-001-01-00005000">
+                            </div>
+                            <div class="form-group">
+                                <label>Fecha Límite de Emisión</label>
+                                <input type="date" id="set-deadline" class="form-control" value="2027-12-31">
+                            </div>
+                            <div class="form-group col-span-2">
+                                <label>Mensaje al Pie de la Factura</label>
+                                <input type="text" id="set-invoice-footer" class="form-control" placeholder="¡Gracias por su preferencia!">
+                            </div>
+                        </div>
+                        <div class="form-actions" style="margin-top: 20px;">
+                            <button type="submit" class="btn btn-success"><i data-lucide="save"></i> Guardar Rangos y Configuración</button>
+                        </div>
+                    </form>
+
+                    <div class="settings-card" style="margin-top:20px;">
+                        <h3><i data-lucide="cloud"></i> Conexión Firebase</h3>
+                        <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">Configure los datos de Firebase Firestore para sincronizar los datos en la nube. Si se deja vacío, el sistema funcionará solo con almacenamiento local.</p>
+                        <div class="form-grid">
+                            <div class="form-group col-span-2">
+                                <label>API Key</label>
+                                <input type="text" id="fb-api-key" class="form-control" placeholder="AIzaSy..." value="AIzaSyB4kfUJeB9IvVRWUlHa8aaNi1LZfm3GqJ8">
+                            </div>
+                            <div class="form-group col-span-2">
+                                <label>Project ID</label>
+                                <input type="text" id="fb-project-id" class="form-control" placeholder="mi-proyecto-12345" value="piazza-italia-f08cd">
+                            </div>
+                            <div class="form-group">
+                                <label>Auth Domain</label>
+                                <input type="text" id="fb-auth-domain" class="form-control" placeholder="mi-proyecto.firebaseapp.com" value="piazza-italia-f08cd.firebaseapp.com">
+                            </div>
+                            <div class="form-group">
+                                <label>Storage Bucket</label>
+                                <input type="text" id="fb-storage-bucket" class="form-control" placeholder="mi-proyecto.appspot.com" value="piazza-italia-f08cd.firebasestorage.app">
+                            </div>
+                            <div class="form-group">
+                                <label>Messaging Sender ID</label>
+                                <input type="text" id="fb-messaging-sender-id" class="form-control" placeholder="123456789012" value="1023022167026">
+                            </div>
+                            <div class="form-group">
+                                <label>App ID</label>
+                                <input type="text" id="fb-app-id" class="form-control" placeholder="1:123456789012:web:abc123" value="1:1023022167026:web:70ab4f95b5320cf84f716b">
+                            </div>
+                        </div>
+                        <div class="form-actions" style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
+                            <button id="btn-save-firebase-config" class="btn btn-primary"><i data-lucide="cloud"></i> Guardar Conexión</button>
+                            <button id="btn-test-firebase" class="btn btn-outline"><i data-lucide="refresh-cw"></i> Probar Conexión</button>
+                            <button id="btn-clear-firebase" class="btn btn-outline" style="color:var(--color-danger);border-color:var(--color-danger);"><i data-lucide="trash-2"></i> Limpiar</button>
+                        </div>
+                        <p id="fb-status" style="margin-top:8px;font-size:12px;"></p>
+                    </div>
+
+                    <div id="users-management-card" class="settings-card" style="margin-top:20px;">
+                        <h3><i data-lucide="users"></i> Gestión de Usuarios</h3>
+                        <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">Administre los usuarios del sistema. Los usuarios normales solo acceden a POS, Mesas, Facturas, Reportes y Pedidos.</p>
+                        <div style="margin-bottom:10px;">
+                            <button id="btn-add-user" class="btn btn-success"><i data-lucide="user-plus"></i> Nuevo Usuario</button>
+                        </div>
+                        <div class="table-container-main">
+                            <table class="data-table-main">
+                                <thead>
+                                    <tr>
+                                        <th>Usuario</th>
+                                        <th>Nombre</th>
+                                        <th>Rol</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="users-table-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODAL: User -->
+                <div id="modal-user" class="modal-backdrop">
+                    <div class="modal-box" style="max-width:450px;">
+                        <div class="modal-header">
+                            <h3 id="user-modal-title">Registrar Usuario</h3>
+                            <button id="btn-close-user-modal" class="modal-close-btn">&times;</button>
+                        </div>
+                        <form id="user-form">
+                            <div class="modal-body">
+                                <input type="hidden" id="user-id">
+                                <div class="form-group">
+                                    <label>Nombre Completo</label>
+                                    <input type="text" id="user-name" class="form-control" required placeholder="Ej: Juan Pérez">
+                                </div>
+                                <div class="form-group">
+                                    <label>Usuario (para ingresar al sistema)</label>
+                                    <input type="text" id="user-username" class="form-control" required placeholder="Ej: jperez">
+                                </div>
+                                <div class="form-group">
+                                    <label>Contraseña</label>
+                                    <input type="password" id="user-password" class="form-control" required placeholder="Mínimo 4 caracteres" minlength="4">
+                                </div>
+                                <div class="form-group">
+                                    <label>Rol</label>
+                                    <select id="user-role" class="form-control" required>
+                                        <option value="user">Usuario (POS, Mesas, Facturas, Reportes, Pedidos)</option>
+                                        <option value="admin">Administrador (acceso completo)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" id="btn-cancel-user-modal" class="btn btn-outline">Cancelar</button>
+                                <button type="submit" class="btn btn-success">Guardar</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div id="modal-payment" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Finalizar Transacción de Venta</h3>
+                <button id="btn-close-payment" class="modal-close-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div style="font-size: 18px; margin-bottom: 15px; text-align: center;">
+                    Total Neto a Recibir: <strong id="pay-modal-total-label" style="color: var(--color-success); font-size: 24px;">L 0.00</strong>
+                </div>
+                <div id="payment-diner-section" style="display:none;margin-bottom:15px;">
+                    <label style="font-size:13px;font-weight:600;display:block;margin-bottom:6px;">Facturar por Comensal</label>
+                    <div id="payment-diner-buttons"></div>
+                </div>
+                <div class="form-group">
+                    <label>Tipo de Documento</label>
+                    <div style="display:flex;gap:10px;">
+                        <label style="flex:1;display:flex;align-items:center;gap:6px;padding:8px 12px;border:2px solid var(--border-color);border-radius:8px;cursor:pointer;font-size:13px;">
+                            <input type="radio" name="doc-type" value="invoice" checked> Factura Fiscal
+                        </label>
+                        <label style="flex:1;display:flex;align-items:center;gap:6px;padding:8px 12px;border:2px solid var(--border-color);border-radius:8px;cursor:pointer;font-size:13px;">
+                            <input type="radio" name="doc-type" value="receipt"> Recibo Simple
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="pay-method">Tipo de Pago</label>
+                    <select id="pay-method" class="form-control">
+                        <option value="Efectivo">Dinero en Efectivo</option>
+                        <option value="Tarjeta">Tarjeta de Crédito / Débito</option>
+                        <option value="Transferencia">Transferencia Bancaria directa</option>
+                    </select>
+                </div>
+                <div id="payment-cash-fields">
+                    <div class="form-group">
+                        <label for="pay-cash-received">Monto en Efectivo Entregado por Cliente (L)</label>
+                        <input type="number" id="pay-cash-received" class="form-control" min="0" step="any" placeholder="0.00">
+                    </div>
+                    <div style="font-size: 16px; font-weight: bold; padding: 10px; background-color: #f1f5f9; border-radius: 6px; text-align: center; margin-top: 10px;" class="theme-adaptive-box">
+                        Cambio / Vuelto a Devolver: <span id="pay-cash-change" style="color: var(--color-danger);">L 0.00</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-cancel-payment" class="btn btn-outline">Modificar Carrito</button>
+                <button id="btn-submit-invoice" class="btn btn-success"><i data-lucide="check-circle-2"></i> Emitir Factura e Imprimir</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-product" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="product-modal-title">Administrar Registro de Producto</h3>
+                <button id="btn-close-product-modal" class="modal-close-btn">&times;</button>
+            </div>
+            <form id="product-form">
+                <div class="modal-body">
+                    <input type="hidden" id="prod-id">
+                    <div class="form-group">
+                        <label>Código Único de Barra / Registro</label>
+                        <input type="text" id="prod-code" class="form-control" required placeholder="Ej: PROD-005">
+                    </div>
+                    <div class="form-group">
+                        <label>Descripción / Nombre del Producto</label>
+                        <input type="text" id="prod-name" class="form-control" required placeholder="Ej: Pizza Margherita">
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Categoría</label>
+                            <select id="prod-category" class="form-control" required>
+                                <option value="Entradas">Entradas</option>
+                                <option value="Platos Fuertes">Platos Fuertes</option>
+                                <option value="Pastas">Pastas</option>
+                                <option value="Pizzas">Pizzas</option>
+                                <option value="Bebidas">Bebidas</option>
+                                <option value="Postres">Postres</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Costo de Producción (L)</label>
+                            <input type="number" id="prod-cost" class="form-control" min="0" step="any" required>
+                        </div>
+                    </div>
+                    <div class="form-grid-3">
+                        <div class="form-group">
+                            <label>P. Detalle (L)</label>
+                            <input type="number" id="prod-price" class="form-control" min="0" step="any" required>
+                        </div>
+                        <div class="form-group">
+                            <label>P. Mayorista (L)</label>
+                            <input type="number" id="prod-price2" class="form-control" min="0" step="any" required>
+                        </div>
+                        <div class="form-group">
+                            <label>P. Especial (L)</label>
+                            <input type="number" id="prod-price3" class="form-control" min="0" step="any" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Tipo de Impuesto (ISV)</label>
+                        <select id="prod-tax" class="form-control" required>
+                            <option value="Exento">Exento</option>
+                            <option value="15%">Gravado 15%</option>
+                            <option value="18%">Gravado 18%</option>
+                        </select>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Existencia Inicial (Stock)</label>
+                            <input type="number" id="prod-stock" class="form-control" min="0" required value="0">
+                        </div>
+                        <div class="form-group">
+                            <label>Stock Mínimo Alerta</label>
+                            <input type="number" id="prod-minstock" class="form-control" min="0" required value="10">
+                        </div>
+                    </div>
+
+                    <!-- RECIPE / RECETA SECTION -->
+                    <div style="margin-top:16px;border-top:2px solid var(--border-color);padding-top:12px;">
+                        <h4><i data-lucide="book-open"></i> Receta (Materia Prima Requerida)</h4>
+                        <p style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
+                            Seleccione la materia prima y la cantidad necesaria para producir 1 unidad de este producto.
+                            Al facturar, se descontará automáticamente del inventario de materia prima.
+                        </p>
+                        <div id="recipe-list" style="margin-bottom:8px;">
+                            <!-- populated by JS -->
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 80px 120px;gap:8px;align-items:end;">
+                            <div class="form-group" style="margin:0;">
+                                <label style="font-size:11px;">Materia Prima</label>
+                                <select id="recipe-raw-select" class="form-control" style="font-size:12px;"></select>
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label style="font-size:11px;">Cantidad</label>
+                                <input type="number" id="recipe-qty" class="form-control" style="font-size:12px;" min="0" step="any" value="0">
+                            </div>
+                            <button type="button" id="btn-add-recipe-item" class="btn btn-sm btn-primary" style="font-size:12px;height:36px;"><i data-lucide="plus"></i> Agregar</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="btn-cancel-product-modal" class="btn btn-outline">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-raw-material" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="raw-modal-title">Registrar Materia Prima</h3>
+                <button id="btn-close-raw-modal" class="modal-close-btn">&times;</button>
+            </div>
+            <form id="raw-material-form">
+                <div class="modal-body">
+                    <input type="hidden" id="raw-id">
+                    <div class="form-group">
+                        <label>Código</label>
+                        <input type="text" id="raw-code" class="form-control" required placeholder="Ej: RM-001">
+                    </div>
+                    <div class="form-group">
+                        <label>Nombre / Descripción</label>
+                        <input type="text" id="raw-name" class="form-control" required placeholder="Ej: Harina de Trigo">
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Unidad de Medida</label>
+                            <select id="raw-unit" class="form-control" required>
+                                <option value="kg">Kilogramo (kg)</option>
+                                <option value="lb">Libra (lb)</option>
+                                <option value="unidad">Unidad</option>
+                                <option value="litro">Litro</option>
+                                <option value="docena">Docena</option>
+                                <option value="caja">Caja</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Costo Unitario (L)</label>
+                            <input type="number" id="raw-cost" class="form-control" min="0" step="any" required placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Stock Actual</label>
+                            <input type="number" id="raw-stock" class="form-control" min="0" required value="0">
+                        </div>
+                        <div class="form-group">
+                            <label>Stock Mínimo Alerta</label>
+                            <input type="number" id="raw-minstock" class="form-control" min="0" required value="10">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="btn-cancel-raw-modal" class="btn btn-outline">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Table -->
+    <div id="modal-table" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 450px;">
+            <div class="modal-header">
+                <h3 id="table-modal-title">Registrar Mesa</h3>
+                <button id="btn-close-table-modal" class="modal-close-btn">&times;</button>
+            </div>
+            <form id="table-form">
+                <div class="modal-body">
+                    <input type="hidden" id="table-id">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Número de Mesa</label>
+                            <input type="number" id="table-number" class="form-control" required min="1" placeholder="Ej: 1">
+                        </div>
+                        <div class="form-group">
+                            <label>Capacidad (personas)</label>
+                            <input type="number" id="table-capacity" class="form-control" required min="1" placeholder="Ej: 4">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Ubicación</label>
+                        <select id="table-location" class="form-control" required>
+                            <option value="Salón Principal">Salón Principal</option>
+                            <option value="Terraza">Terraza</option>
+                            <option value="Ventanal">Ventanal</option>
+                            <option value="VIP">VIP</option>
+                            <option value="Barra">Barra</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="btn-cancel-table-modal" class="btn btn-outline">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Guardar Mesa</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-order" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 600px;">
+            <div class="modal-header">
+                <h3 id="order-modal-title">Registrar Pedido de Encargo</h3>
+                <button id="btn-close-order-modal" class="modal-close-btn">&times;</button>
+            </div>
+            <form id="order-form">
+                <div class="modal-body">
+                    <input type="hidden" id="order-id">
+                    <div class="form-group">
+                        <label>Nombre del Cliente</label>
+                        <input type="text" id="order-customer" class="form-control" required placeholder="Nombre del cliente">
+                    </div>
+                    <div class="form-group">
+                        <label>Teléfono de Contacto</label>
+                        <input type="text" id="order-phone" class="form-control" required placeholder="Ej: 9988-7766">
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Fecha Requerida de Entrega</label>
+                            <input type="date" id="order-date" class="form-control" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Hora Requerida</label>
+                            <input type="time" id="order-time" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Descripción del Encargo y Detalles Técnicos</label>
+                        <textarea id="order-details" class="form-control" rows="3" required placeholder="Ej: Pizza familiar + lasagna + bebidas para 6 personas..."></textarea>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Total del Encargo (L)</label>
+                            <input type="number" id="order-total" class="form-control" min="0" step="any" required placeholder="0.00">
+                        </div>
+                        <div class="form-group">
+                            <label>Monto de Anticipo / Prima (L)</label>
+                            <input type="number" id="order-advance" class="form-control" min="0" step="any" required placeholder="0.00" value="0">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Estado del Flujo</label>
+                            <select id="order-status" class="form-control">
+                                <option value="pendiente">Pendiente por Iniciar</option>
+                                <option value="producción">En Preparación</option>
+                                <option value="listo">Listo para Servir</option>
+                                <option value="entregado">Entregado / Cerrado</option>
+                            </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="btn-cancel-order-modal" class="btn btn-outline">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Guardar Pedido</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-invoice-view" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 450px; background-color: #fff; color: #000;">
+            <div class="modal-header" style="border-bottom: 1px dashed #ccc;">
+                <h3>Vista de Impresión Fiscal</h3>
+                <button id="btn-close-invoice-view" class="modal-close-btn" style="color:#000;">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 10px 20px;">
+                <div id="print-invoice-area" style="font-family: 'Courier New', Courier, monospace; font-size: 12px; line-height: 1.4;">
+                    <div style="text-align: center; margin-bottom: 10px;">
+                        <h2 style="margin: 0; font-size: 15px; font-weight: bold;" id="p-company-name">PIAZZA ITALIA</h2>
+                        <p style="margin: 2px 0;" id="p-company-rtn">RTN: 07031992001425</p>
+                        <p style="margin: 2px 0; font-size: 11px;" id="p-company-address">Barrio El Centro, El Paraíso, Honduras</p>
+                        <p style="margin: 2px 0; font-size: 11px;" id="p-company-email">info@piazzaitalia.hn</p>
+                        <p style="margin: 2px 0;">Tel: +504 2793-XXXX</p>
+                    </div>
+                    <div style="border-top: 1px dashed #000; padding-top: 6px; margin-bottom: 6px;">
+                        <p style="margin: 2px 0;"><strong id="p-invoice-num">FACTURA: 000-001-01-00001001</strong></p>
+                        <p style="margin: 2px 0;" id="p-invoice-date">Fecha: 2026-05-20 12:00:00</p>
+                        <p style="margin: 2px 0;" id="p-cai">CAI: 3A4F6D-7B8C2E-91011A-BCDEFF</p>
+                        <p style="margin: 2px 0;" id="p-ranges">Rango: 000-001-01-00001001 a 000-001-01-00005000</p>
+                        <p style="margin: 2px 0;" id="p-deadline">Fecha Límite Emisión: 2027-12-31</p>
+                    </div>
+                    <div style="border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 6px 0; margin-bottom: 6px;">
+                        <p style="margin: 2px 0;" id="p-customer-name">Cliente: Consumidor Final</p>
+                        <p style="margin: 2px 0;" id="p-customer-rtn">RTN/DNI: Opcional</p>
+                        <p style="margin: 2px 0;" id="p-table-number"></p>
+                        <p style="margin: 2px 0;" id="p-waiter-name"></p>
+                    </div>
+                    
+                    <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 6px;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid #000;">
+                                <th style="text-align: left; padding-bottom: 4px;">Cant - Prod</th>
+                                <th style="text-align: right; padding-bottom: 4px;">Precio</th>
+                                <th style="text-align: right; padding-bottom: 4px;">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="p-invoice-items">
+                            </tbody>
+                    </table>
+
+                    <div style="border-top: 1px dashed #000; padding-top: 4px; text-align: right;">
+                        <p style="margin: 2px 0;">Subtotal: <span id="p-subtotal">L 0.00</span></p>
+                        <p style="margin: 2px 0;">Descuentos: <span id="p-discount">L 0.00</span></p>
+                        <p style="margin: 2px 0;">Exento: <span id="p-exento">L 0.00</span></p>
+                        <p style="margin: 2px 0;">Gravado 15%: <span id="p-gravado">L 0.00</span></p>
+                        <p style="margin: 2px 0;">ISV 15%: <span id="p-isv">L 0.00</span></p>
+                        <p style="margin: 2px 0; font-weight: bold; font-size: 13px;">TOTAL A PAGAR: <span id="p-total">L 0.00</span></p>
+                    </div>
+                    
+                    <div style="margin-top: 10px; border-top: 1px dashed #000; padding-top: 4px;">
+                        <p style="margin: 2px 0;" id="p-payment-method">Pago: Efectivo</p>
+                        <p style="margin: 2px 0;" id="p-cash-received">Efectivo Recibido: L 0.00</p>
+                        <p style="margin: 2px 0;" id="p-cash-change">Cambio Entregado: L 0.00</p>
+                    </div>
+
+                    <div style="text-align: center; margin-top: 15px; font-size: 11px;">
+                        <p style="margin: 2px 0; font-weight: bold;">"La factura es beneficio de todos, ¡exíjala!"</p>
+                        <p style="margin: 2px 0;" id="p-invoice-footer">¡Gracias por visitar Piazza Italia!</p>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top: 1px dashed #ccc; flex-direction: column; gap: 8px;">
+                <button id="btn-print-invoice" class="btn btn-primary btn-block"><i data-lucide="printer"></i> Imprimir Ticket</button>
+                <button id="btn-print-invoice-pdf" class="btn btn-outline btn-block"><i data-lucide="download-cloud"></i> Descargar PDF</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-monthly-stats" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 500px;">
+            <div class="modal-header">
+                <h3>Histórico de Ventas Mensuales</h3>
+                <button id="btn-close-monthly-stats" class="modal-close-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="monthly-stats-select">Seleccione el Mes / Año Histórico</label>
+                    <select id="monthly-stats-select" class="form-control">
+                        </select>
+                </div>
+                <div style="margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div style="background-color: #f8fafc; padding: 12px; border-radius: 6px; text-align: center;" class="theme-adaptive-box">
+                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Total Mensual Facturado</span>
+                        <strong id="monthly-stat-total" style="font-size: 18px; color: var(--color-success);">L 0.00</strong>
+                    </div>
+                    <div style="background-color: #f8fafc; padding: 12px; border-radius: 6px; text-align: center;" class="theme-adaptive-box">
+                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Cantidad de Transacciones</span>
+                        <strong id="monthly-stat-count" style="font-size: 18px; color: var(--color-primary);">0 Facturas</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-close-monthly-stats-footer" class="btn btn-outline btn-block">Cerrar Ventana</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Cierre de Caja -->
+    <div id="modal-cierre" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 700px;">
+            <div class="modal-header">
+                <h3>Cierre de Caja</h3>
+                <button id="btn-close-cierre-modal" class="modal-close-btn">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 20px 24px;">
+                <div id="cierre-report-area" style="font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.5; color: #000; background: #fff; padding: 10px;">
+                    <!-- populated by JS -->
+                </div>
+            </div>
+            <div class="modal-footer" style="flex-direction:column;gap:8px;">
+                <div id="cierre-status-bar" style="font-size:13px;padding:6px 10px;border-radius:6px;text-align:center;"></div>
+                <button id="btn-print-cierre" class="btn btn-primary btn-block"><i data-lucide="printer"></i> Imprimir Reporte</button>
+                <button id="btn-cerrar-dia" class="btn btn-danger btn-block"><i data-lucide="lock"></i> Cerrar Día</button>
+                <button id="btn-cerrar-cierre" class="btn btn-outline btn-block">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOGIN MODAL -->
+    <div id="modal-login" class="login-overlay">
+        <div class="login-box">
+            <div class="login-header">
+                <img src="logo.png" alt="Piazza Italia" style="width:80px;height:80px;border-radius:50%;object-fit:cover;margin-bottom:8px;" onerror="this.style.display='none'">
+                <h2>Piazza Italia</h2>
+                <p style="font-size:13px;color:#666;">Sistema POS Restaurante</p>
+            </div>
+            <form id="login-form">
+                <div class="form-group">
+                    <label>Usuario</label>
+                    <input type="text" id="login-username" class="form-control" required placeholder="Ingrese su usuario" autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label>Contraseña</label>
+                    <input type="password" id="login-password" class="form-control" required placeholder="Ingrese su contraseña" autocomplete="current-password">
+                </div>
+                <div id="login-error" style="color:var(--color-danger);font-size:13px;margin-bottom:8px;display:none;"></div>
+                <button type="submit" class="btn btn-primary btn-block" style="padding:12px;font-size:15px;">Ingresar</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
