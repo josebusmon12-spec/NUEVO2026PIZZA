@@ -527,24 +527,42 @@
                     <div class="report-card">
                         <h3><i data-lucide="file-spreadsheet"></i> Cierre de Caja Diario (X)</h3>
                         <p>Genera el desglose completo de ventas del día actual, métodos de pago, impuestos y totales.</p>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+                            <div>
+                                <label style="font-size:11px;font-weight:600;display:block;margin-bottom:2px;">Efectivo Apertura (L):</label>
+                                <input type="number" id="cierre-opening-cash" class="form-control" min="0" step="any" placeholder="0.00" title="Con cuánto efectivo se abre la caja">
+                            </div>
+                            <div>
+                                <label style="font-size:11px;font-weight:600;display:block;margin-bottom:2px;">Efectivo Cierre (L):</label>
+                                <input type="number" id="cierre-closing-cash" class="form-control" min="0" step="any" placeholder="0.00" title="Con cuánto efectivo físico se cierra">
+                            </div>
+                        </div>
                         <button id="btn-generar-cierre" class="btn btn-primary btn-block"><i data-lucide="calculator"></i> Generar Cierre de Caja</button>
                     </div>
                     <div class="report-card">
                         <h3><i data-lucide="calendar-range"></i> Reporte por Fechas</h3>
                         <p>Genere un reporte detallado seleccionando un rango de fechas específico.</p>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
-                            <input type="date" id="rep-date-from" class="form-control">
-                            <input type="date" id="rep-date-to" class="form-control">
+                            <div>
+                                <label style="font-size:11px;font-weight:600;display:block;margin-bottom:2px;">Desde:</label>
+                                <input type="date" id="rep-date-from" class="form-control">
+                            </div>
+                            <div>
+                                <label style="font-size:11px;font-weight:600;display:block;margin-bottom:2px;">Hasta:</label>
+                                <input type="date" id="rep-date-to" class="form-control">
+                            </div>
                         </div>
                         <button id="btn-generar-reporte-fechas" class="btn btn-outline btn-block"><i data-lucide="search"></i> Generar Reporte</button>
                     </div>
                 </div>
                     <div id="reporte-inline-area" style="display:none;margin-top:16px;">
                     <div class="report-card" style="margin-bottom:16px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
                             <h3 style="margin:0;"><i data-lucide="file-spreadsheet"></i> <span id="reporte-inline-title">Resultado</span></h3>
-                            <div style="display:flex;gap:6px;">
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;">
                                 <button class="btn btn-sm btn-outline" id="btn-print-reporte-inline" style="font-size:12px;"><i data-lucide="printer"></i> Imprimir</button>
+                                <button class="btn btn-sm btn-outline" id="btn-export-reporte-excel" style="font-size:12px;"><i data-lucide="file-down"></i> Descargar Excel</button>
+                                <button class="btn btn-sm btn-outline" id="btn-export-reporte-pdf" style="font-size:12px;"><i data-lucide="download-cloud"></i> Descargar PDF</button>
                                 <button class="btn btn-sm btn-outline" id="btn-cerrar-reporte-inline" style="font-size:12px;">Cerrar</button>
                             </div>
                         </div>
@@ -1089,25 +1107,40 @@
     </div>
 
     <div id="modal-monthly-stats" class="modal-backdrop">
-        <div class="modal-box" style="max-width: 500px;">
+        <div class="modal-box" style="max-width: 550px;">
             <div class="modal-header">
-                <h3>Histórico de Ventas Mensuales</h3>
+                <h3>Histórico de Ventas y Gastos Mensuales</h3>
                 <button id="btn-close-monthly-stats" class="modal-close-btn">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="form-group">
                     <label for="monthly-stats-select">Seleccione el Mes / Año Histórico</label>
                     <select id="monthly-stats-select" class="form-control">
-                        </select>
+                    </select>
                 </div>
-                <div style="margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div style="margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div style="background-color: #f8fafc; padding: 12px; border-radius: 6px; text-align: center;" class="theme-adaptive-box">
-                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Total Mensual Facturado</span>
+                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Total Facturado</span>
                         <strong id="monthly-stat-total" style="font-size: 18px; color: var(--color-success);">L 0.00</strong>
                     </div>
                     <div style="background-color: #f8fafc; padding: 12px; border-radius: 6px; text-align: center;" class="theme-adaptive-box">
-                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Cantidad de Transacciones</span>
+                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Transacciones</span>
                         <strong id="monthly-stat-count" style="font-size: 18px; color: var(--color-primary);">0 Facturas</strong>
+                    </div>
+                    <div style="background-color: #f8fafc; padding: 12px; border-radius: 6px; text-align: center;" class="theme-adaptive-box">
+                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Total Gastos del Mes</span>
+                        <strong id="monthly-stat-expenses" style="font-size: 18px; color: var(--color-danger);">-L 0.00</strong>
+                    </div>
+                    <div style="background-color: #f8fafc; padding: 12px; border-radius: 6px; text-align: center;" class="theme-adaptive-box">
+                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Utilidad Neta (Ventas - Gastos)</span>
+                        <strong id="monthly-stat-net" style="font-size: 18px; color: #16a34a;">L 0.00</strong>
+                    </div>
+                </div>
+                <div style="margin-top: 15px; display: flex; flex-direction: column; gap: 8px;">
+                    <button id="btn-view-monthly-details" class="btn btn-primary btn-block"><i data-lucide="file-text"></i> Ver Reporte Completo del Mes</button>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <button id="btn-download-monthly-excel" class="btn btn-outline"><i data-lucide="file-down"></i> Descargar Excel</button>
+                        <button id="btn-download-monthly-pdf" class="btn btn-outline"><i data-lucide="download-cloud"></i> Descargar PDF</button>
                     </div>
                 </div>
             </div>
@@ -1125,13 +1158,27 @@
                 <button id="btn-close-cierre-modal" class="modal-close-btn">&times;</button>
             </div>
             <div class="modal-body" style="padding: 20px 24px;">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;background:#f8fafc;padding:12px;border-radius:6px;border:1px solid var(--border-color);" class="theme-adaptive-box">
+                    <div>
+                        <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">Efectivo de Apertura (L):</label>
+                        <input type="number" id="modal-cierre-opening-cash" class="form-control" min="0" step="any" placeholder="0.00" style="font-weight:bold;">
+                    </div>
+                    <div>
+                        <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">Efectivo de Cierre (L):</label>
+                        <input type="number" id="modal-cierre-closing-cash" class="form-control" min="0" step="any" placeholder="0.00" style="font-weight:bold;">
+                    </div>
+                </div>
                 <div id="cierre-report-area" style="font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.5; color: #000; background: #fff; padding: 10px;">
                     <!-- populated by JS -->
                 </div>
             </div>
             <div class="modal-footer" style="flex-direction:column;gap:8px;">
                 <div id="cierre-status-bar" style="font-size:13px;padding:6px 10px;border-radius:6px;text-align:center;"></div>
-                <button id="btn-print-cierre" class="btn btn-primary btn-block"><i data-lucide="printer"></i> Imprimir Reporte</button>
+                <div style="display:flex;gap:8px;width:100%;">
+                    <button id="btn-print-cierre" class="btn btn-primary" style="flex:1;"><i data-lucide="printer"></i> Imprimir</button>
+                    <button id="btn-export-cierre-excel" class="btn btn-outline" style="flex:1;"><i data-lucide="file-down"></i> Excel</button>
+                    <button id="btn-export-cierre-pdf" class="btn btn-outline" style="flex:1;"><i data-lucide="download-cloud"></i> PDF</button>
+                </div>
                 <button id="btn-cerrar-dia" class="btn btn-danger btn-block"><i data-lucide="lock"></i> Cerrar Día</button>
                 <button id="btn-cerrar-cierre" class="btn btn-outline btn-block">Cerrar</button>
             </div>
