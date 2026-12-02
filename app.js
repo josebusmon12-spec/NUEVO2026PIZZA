@@ -239,6 +239,8 @@ const DOM = {
     cierreClosingCash: document.getElementById("cierre-closing-cash"),
     modalCierreOpeningCash: document.getElementById("modal-cierre-opening-cash"),
     modalCierreClosingCash: document.getElementById("modal-cierre-closing-cash"),
+    cierreLiveExpected: document.getElementById("cierre-live-expected"),
+    cierreLiveDiff: document.getElementById("cierre-live-diff"),
     btnExportCierreExcel: document.getElementById("btn-export-cierre-excel"),
     btnExportCierrePdf: document.getElementById("btn-export-cierre-pdf"),
     repDateFrom: document.getElementById("rep-date-from"),
@@ -279,6 +281,32 @@ const DOM = {
     btnCloseInvoiceView: document.getElementById("btn-close-invoice-view"),
     btnPrintInvoicePdf: document.getElementById("btn-print-invoice-pdf"),
     btnPrintInvoice: document.getElementById("btn-print-invoice"),
+    btnPrintCustomerBillPos: document.getElementById("btn-print-customer-bill-pos"),
+    btnPrintCustomerBillModal: document.getElementById("btn-print-customer-bill-modal"),
+    modalBillView: document.getElementById("modal-bill-view"),
+    btnCloseBillView: document.getElementById("btn-close-bill-view"),
+    btnCloseBillFooter: document.getElementById("btn-close-bill-footer"),
+    btnPrintBill: document.getElementById("btn-print-bill"),
+    btnPrintBillPdf: document.getElementById("btn-print-bill-pdf"),
+    printBillArea: document.getElementById("print-bill-area"),
+    bCompanyName: document.getElementById("b-company-name"),
+    bCompanyRtn: document.getElementById("b-company-rtn"),
+    bCompanyAddress: document.getElementById("b-company-address"),
+    bCompanyEmail: document.getElementById("b-company-email"),
+    bBillDate: document.getElementById("b-bill-date"),
+    bCustomerName: document.getElementById("b-customer-name"),
+    bTableNumber: document.getElementById("b-table-number"),
+    bWaiterName: document.getElementById("b-waiter-name"),
+    bDinerLabel: document.getElementById("b-diner-label"),
+    bBillItems: document.getElementById("b-bill-items"),
+    bSubtotal: document.getElementById("b-subtotal"),
+    bDiscount: document.getElementById("b-discount"),
+    bDiscountRow: document.getElementById("b-discount-row"),
+    bExento: document.getElementById("b-exento"),
+    bGravado: document.getElementById("b-gravado"),
+    bIsv: document.getElementById("b-isv"),
+    bTotal: document.getElementById("b-total"),
+    bBillFooter: document.getElementById("b-bill-footer"),
     btnCloseMonthlyStats: document.getElementById("btn-close-monthly-stats"),
     btnCloseMonthlyStatsFooter: document.getElementById("btn-close-monthly-stats-footer"),
     monthlyStatsSelect: document.getElementById("monthly-stats-select"),
@@ -446,6 +474,7 @@ window.applyFirebaseDataCallback = function(fbData) {
         }
     }
     if (typeof normalizeAllTimes === "function") normalizeAllTimes();
+    if (typeof updateCierreLiveArqueoPreview === "function") updateCierreLiveArqueoPreview();
 };
 
 // Re-render current section when Firebase data changes remotely
@@ -520,6 +549,7 @@ function renderSectionData(targetSectionId) {
     } else if (targetSectionId === "reports") {
         renderClosureHistory();
         renderTiemposStats();
+        if (typeof updateCierreLiveArqueoPreview === "function") updateCierreLiveArqueoPreview();
     } else if (targetSectionId === "settings") {
         loadSettingsFormValues();
         renderUsers();
@@ -774,6 +804,21 @@ document.getElementById("btn-export-invoices-excel")?.addEventListener("click", 
     link.click(); URL.revokeObjectURL(link.href);
 });
 
+function formatCashDifferenceInfo(cashDifference) {
+    if (cashDifference === null || cashDifference === undefined || isNaN(cashDifference)) {
+        return { status: "pending", label: "—", shortLabel: "—", color: "var(--text-muted)", rowTitle: "Diferencia" };
+    }
+    if (Math.abs(cashDifference) < 0.005) {
+        return { status: "balanced", label: "L 0.00 (Cuadrado ✓)", shortLabel: "L 0.00 (Cuadrado)", color: "#16a34a", rowTitle: "Faltante / Sobrante (Cuadrado)" };
+    }
+    if (cashDifference > 0) {
+        const amt = cashDifference.toFixed(2);
+        return { status: "surplus", label: `+L ${amt} (Sobrante)`, shortLabel: `+L ${amt} (Sobrante)`, color: "#2563eb", rowTitle: "SOBRANTE EN CAJA" };
+    }
+    const amt = Math.abs(cashDifference).toFixed(2);
+    return { status: "shortage", label: `-L ${amt} (Faltante)`, shortLabel: `-L ${amt} (Faltante)`, color: "#dc2626", rowTitle: "FALTANTE EN CAJA" };
+}
+
 function generateCierreData(invoiceList, customPurchases = null, dateRange = null, cashData = null) {
     let purchasesToUse = [];
     if (customPurchases && Array.isArray(customPurchases)) {
@@ -802,6 +847,9 @@ function generateCierreData(invoiceList, customPurchases = null, dateRange = nul
         }
         if (cashData.closingCash !== undefined && cashData.closingCash !== null && cashData.closingCash !== "") {
             closingCash = parseFloat(cashData.closingCash) || 0;
+        }
+        if (closingCash !== null && openingCash === null) {
+            openingCash = 0;
         }
         if (openingCash !== null) {
             expectedCash = openingCash + cashTotal - totalPurchases;
@@ -879,18 +927,20 @@ ${hasArqueo ? `
         <tr><td>(+) Ventas en Efectivo</td><td style="text-align:right;font-weight:bold;color:#16a34a;">+L ${cashTotal.toFixed(2)}</td></tr>
         <tr><td>(-) Gastos del Período en Efectivo</td><td style="text-align:right;font-weight:bold;color:#dc2626;">-L ${(totalPurchases || 0).toFixed(2)}</td></tr>
         <tr style="border-top:1px dashed #000;font-weight:bold;"><td>(=) Efectivo Esperado en Caja</td><td style="text-align:right;font-size:13px;">L ${(expectedCash !== null ? expectedCash : ((parseFloat(openingCash) || 0) + cashTotal - (totalPurchases || 0))).toFixed(2)}</td></tr>
-        ${closingCash !== null && closingCash !== undefined ? `
+        ${closingCash !== null && closingCash !== undefined ? (() => {
+            const diffInfo = formatCashDifferenceInfo(cashDifference || 0);
+            return `
         <tr><td>Efectivo Real al Cierre (Conteo)</td><td style="text-align:right;font-weight:bold;font-size:13px;">L ${(parseFloat(closingCash) || 0).toFixed(2)}</td></tr>
         <tr style="border-top:1px solid #000;font-weight:bold;font-size:13px;">
-            <td>Diferencia</td>
-            <td style="text-align:right;color:${(cashDifference || 0) === 0 ? '#16a34a' : (cashDifference > 0 ? '#2563eb' : '#dc2626')};">
-                ${(cashDifference || 0) === 0 ? 'L 0.00 (Cuadrado ✓)' : ((cashDifference > 0 ? '+L ' : '-L ') + Math.abs(cashDifference).toFixed(2) + (cashDifference > 0 ? ' (Sobrante)' : ' (Faltante)'))}
+            <td>${diffInfo.rowTitle}</td>
+            <td style="text-align:right;color:${diffInfo.color};">
+                ${diffInfo.label}
             </td>
-        </tr>
-        ` : `
+        </tr>`;
+        })() : `
         <tr style="border-top:1px dashed #ccc;font-style:italic;color:#666;">
-            <td>Efectivo al Cierre</td>
-            <td style="text-align:right;">Pendiente de conteo</td>
+            <td>Faltante / Sobrante</td>
+            <td style="text-align:right;">Pendiente de conteo al cierre</td>
         </tr>
         `}
     </table>
@@ -995,13 +1045,14 @@ function exportReportToExcel(reportData, filename) {
 
     // Arqueo de efectivo si aplica
     if (data.openingCash !== null || data.closingCash !== null) {
+        const diffInfo = formatCashDifferenceInfo(data.cashDifference);
         lines.push('"ARQUEO Y CONTROL DE EFECTIVO",""');
         lines.push(`"Fondo de Apertura","L ${(parseFloat(data.openingCash) || 0).toFixed(2)}"`);
         lines.push(`"Ventas en Efectivo","L ${data.cashTotal.toFixed(2)}"`);
         lines.push(`"Gastos del Período en Efectivo","L ${data.totalPurchases.toFixed(2)}"`);
         lines.push(`"Efectivo Esperado en Caja","L ${(data.expectedCash !== null ? data.expectedCash : 0).toFixed(2)}"`);
         lines.push(`"Efectivo Real al Cierre (Conteo)","L ${(parseFloat(data.closingCash) || 0).toFixed(2)}"`);
-        lines.push(`"Diferencia","L ${(data.cashDifference !== null ? data.cashDifference : 0).toFixed(2)}"`);
+        lines.push(`"${diffInfo.rowTitle}","${diffInfo.label}"`);
         lines.push("");
     }
 
@@ -1099,61 +1150,110 @@ function updateCierreStatusBar(today) {
     }
 }
 
-// Inicializar campos de apertura de caja al cargar
+window._isShowingPreliminaryCierre = false;
+
+function getCierreInputValues() {
+    const opening = DOM.cierreOpeningCash && DOM.cierreOpeningCash.value !== ""
+        ? (parseFloat(DOM.cierreOpeningCash.value) || 0)
+        : getTodayOpeningCash();
+    const closing = DOM.cierreClosingCash && DOM.cierreClosingCash.value !== ""
+        ? (parseFloat(DOM.cierreClosingCash.value) || 0)
+        : null;
+    return { opening, closing };
+}
+
+function updateCierreLiveArqueoPreview() {
+    if (!DOM.cierreLiveExpected && !DOM.cierreLiveDiff) return;
+    const today = getHNDateString();
+    const todayCashTotal = invoices
+        .filter(inv => inv.date === today && !inv.closureId && inv.paymentMethod === "Efectivo")
+        .reduce((s, inv) => s + inv.total, 0);
+    const todayPurchasesTotal = dailyPurchases
+        .filter(p => p.date === today && !p.archived && !p.deleted)
+        .reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+    const { opening, closing } = getCierreInputValues();
+    const expected = opening + todayCashTotal - todayPurchasesTotal;
+
+    if (DOM.cierreLiveExpected) DOM.cierreLiveExpected.textContent = "L " + expected.toFixed(2);
+    if (DOM.cierreLiveDiff) {
+        if (closing === null) {
+            DOM.cierreLiveDiff.textContent = "Ingrese efectivo al cierre";
+            DOM.cierreLiveDiff.style.color = "var(--text-muted)";
+        } else {
+            const diffInfo = formatCashDifferenceInfo(closing - expected);
+            DOM.cierreLiveDiff.textContent = diffInfo.label;
+            DOM.cierreLiveDiff.style.color = diffInfo.color;
+        }
+    }
+}
+
+function renderPreliminaryCierreInline() {
+    const today = getHNDateString();
+    const todayInvoices = invoices.filter(inv => inv.date === today && !inv.closureId);
+    const activePurchases = dailyPurchases.filter(function(p) { return p.date === today && !p.archived && !p.deleted; });
+    if (todayInvoices.length === 0 && activePurchases.length === 0) return false;
+
+    const { opening, closing } = getCierreInputValues();
+    if (opening > 0) setTodayOpeningCash(opening);
+
+    const d = generateCierreData(todayInvoices, activePurchases, null, { openingCash: opening, closingCash: closing });
+    const html = generateCierreHTML(todayInvoices, d);
+
+    window._isShowingPreliminaryCierre = true;
+    window._lastGeneratedReport = {
+        title: "CIERRE DE CAJA — REPORTE PRELIMINAR",
+        data: d,
+        invoices: todayInvoices,
+        purchases: activePurchases,
+        html: html
+    };
+
+    const inlineArea = document.getElementById("reporte-inline-area");
+    const inlineContent = document.getElementById("reporte-inline-content");
+    const inlineTitle = document.getElementById("reporte-inline-title");
+    const inlineActions = document.getElementById("reporte-inline-actions");
+    if (inlineArea) inlineArea.style.display = "block";
+    if (inlineTitle) inlineTitle.textContent = "CIERRE DE CAJA - REPORTE X";
+    if (inlineContent) inlineContent.innerHTML = html;
+    updateCierreStatusBar(today);
+    if (inlineActions) {
+        inlineActions.innerHTML = '<button id="btn-cerrar-dia-desde-inline" class="btn btn-danger" style="font-size:14px;padding:10px 24px;"><i data-lucide="lock"></i> Cerrar Día</button>';
+        document.getElementById("btn-cerrar-dia-desde-inline")?.addEventListener("click", cerrarDiaHandler);
+    }
+    if (DOM.cierreReportArea) DOM.cierreReportArea.innerHTML = html;
+
+    if (DOM.modalCierreOpeningCash) DOM.modalCierreOpeningCash.value = opening > 0 ? opening : "";
+    if (DOM.modalCierreClosingCash) DOM.modalCierreClosingCash.value = closing !== null ? closing : "";
+    updateCierreLiveArqueoPreview();
+    safeCreateIcons();
+    return true;
+}
+
+// Inicializar campos de apertura y cierre de caja al cargar
 if (DOM.cierreOpeningCash) {
     const savedOp = getTodayOpeningCash();
     if (savedOp > 0) DOM.cierreOpeningCash.value = savedOp;
-    DOM.cierreOpeningCash.addEventListener("change", (e) => {
+    DOM.cierreOpeningCash.addEventListener("input", (e) => {
         setTodayOpeningCash(e.target.value);
         if (DOM.modalCierreOpeningCash) DOM.modalCierreOpeningCash.value = e.target.value;
+        updateCierreLiveArqueoPreview();
+        if (window._isShowingPreliminaryCierre) renderPreliminaryCierreInline();
     });
 }
+if (DOM.cierreClosingCash) {
+    DOM.cierreClosingCash.addEventListener("input", (e) => {
+        if (DOM.modalCierreClosingCash) DOM.modalCierreClosingCash.value = e.target.value;
+        updateCierreLiveArqueoPreview();
+        if (window._isShowingPreliminaryCierre) renderPreliminaryCierreInline();
+    });
+}
+updateCierreLiveArqueoPreview();
 
 if (DOM.btnGenerarCierre) {
     DOM.btnGenerarCierre.addEventListener("click", () => {
-        const today = getHNDateString();
-        const todayInvoices = invoices.filter(inv => inv.date === today && !inv.closureId);
-        var activePurchases = dailyPurchases.filter(function(p) { return p.date === today && !p.archived && !p.deleted; });
-        if (todayInvoices.length === 0 && activePurchases.length === 0) { alert("No hay ventas ni compras activas hoy."); return; }
-        
-        const opening = DOM.cierreOpeningCash && DOM.cierreOpeningCash.value !== "" 
-            ? parseFloat(DOM.cierreOpeningCash.value) 
-            : getTodayOpeningCash();
-        const closing = DOM.cierreClosingCash && DOM.cierreClosingCash.value !== "" 
-            ? parseFloat(DOM.cierreClosingCash.value) 
-            : null;
-
-        if (opening > 0) setTodayOpeningCash(opening);
-
-        const d = generateCierreData(todayInvoices, activePurchases, null, { openingCash: opening, closingCash: closing });
-        const html = generateCierreHTML(todayInvoices, d);
-
-        window._lastGeneratedReport = {
-            title: "CIERRE DE CAJA — REPORTE PRELIMINAR",
-            data: d,
-            invoices: todayInvoices,
-            purchases: activePurchases,
-            html: html
-        };
-
-        const inlineArea = document.getElementById("reporte-inline-area");
-        const inlineContent = document.getElementById("reporte-inline-content");
-        const inlineTitle = document.getElementById("reporte-inline-title");
-        const inlineActions = document.getElementById("reporte-inline-actions");
-        if (inlineArea) inlineArea.style.display = "block";
-        if (inlineTitle) inlineTitle.textContent = "CIERRE DE CAJA - REPORTE X";
-        if (inlineContent) inlineContent.innerHTML = html;
-        updateCierreStatusBar(today);
-        if (inlineActions) {
-            inlineActions.innerHTML = '<button id="btn-cerrar-dia-desde-inline" class="btn btn-danger" style="font-size:14px;padding:10px 24px;"><i data-lucide="lock"></i> Cerrar Día</button>';
-            document.getElementById("btn-cerrar-dia-desde-inline")?.addEventListener("click", cerrarDiaHandler);
+        if (!renderPreliminaryCierreInline()) {
+            alert("No hay ventas ni compras activas hoy.");
         }
-        if (DOM.cierreReportArea) DOM.cierreReportArea.innerHTML = html;
-        
-        if (DOM.modalCierreOpeningCash) DOM.modalCierreOpeningCash.value = opening > 0 ? opening : "";
-        if (DOM.modalCierreClosingCash) DOM.modalCierreClosingCash.value = closing !== null ? closing : "";
-
-        safeCreateIcons();
     });
 }
 
@@ -1168,10 +1268,15 @@ function recalculateModalCierreLive() {
     if (DOM.cierreOpeningCash) DOM.cierreOpeningCash.value = op > 0 ? op : "";
     if (DOM.cierreClosingCash) DOM.cierreClosingCash.value = cl !== null ? cl : "";
     if (op > 0) setTodayOpeningCash(op);
+    updateCierreLiveArqueoPreview();
 
     const d = generateCierreData(todayInvoices, activePurchases, null, { openingCash: op, closingCash: cl });
     const html = generateCierreHTML(todayInvoices, d);
     if (DOM.cierreReportArea) DOM.cierreReportArea.innerHTML = html;
+    if (window._isShowingPreliminaryCierre) {
+        const inlineContent = document.getElementById("reporte-inline-content");
+        if (inlineContent) inlineContent.innerHTML = html;
+    }
     window._lastGeneratedReport = {
         title: "CIERRE DE CAJA — REPORTE PRELIMINAR",
         data: d,
@@ -1264,25 +1369,30 @@ function cerrarDiaHandler() {
         if (todayInvoices.length === 0 && todayPurchases.length === 0) { alert("No hay ventas ni compras para cerrar."); return; }
         
         let opCash = DOM.modalCierreOpeningCash && DOM.modalCierreOpeningCash.value !== ""
-            ? parseFloat(DOM.modalCierreOpeningCash.value)
-            : (DOM.cierreOpeningCash && DOM.cierreOpeningCash.value !== "" ? parseFloat(DOM.cierreOpeningCash.value) : getTodayOpeningCash());
+            ? (parseFloat(DOM.modalCierreOpeningCash.value) || 0)
+            : (DOM.cierreOpeningCash && DOM.cierreOpeningCash.value !== "" ? (parseFloat(DOM.cierreOpeningCash.value) || 0) : getTodayOpeningCash());
 
         let clCash = DOM.modalCierreClosingCash && DOM.modalCierreClosingCash.value !== ""
             ? parseFloat(DOM.modalCierreClosingCash.value)
             : (DOM.cierreClosingCash && DOM.cierreClosingCash.value !== "" ? parseFloat(DOM.cierreClosingCash.value) : null);
 
-        if (clCash === null) {
-            const promptVal = prompt("Ingrese el monto de efectivo físico en caja al cierre (L):", "");
+        const dPre = generateCierreData(todayInvoices, todayPurchases, null, { openingCash: opCash, closingCash: null });
+        const expectedPre = dPre.expectedCash !== null ? dPre.expectedCash : (opCash + dPre.cashTotal - dPre.totalPurchases);
+
+        if (clCash === null || isNaN(clCash)) {
+            const promptMsg = `Efectivo esperado en caja: L ${expectedPre.toFixed(2)}\n(Apertura L ${opCash.toFixed(2)} + Ventas Efectivo L ${dPre.cashTotal.toFixed(2)} - Gastos L ${dPre.totalPurchases.toFixed(2)})\n\nIngrese el monto de efectivo físico en caja al cierre (L):`;
+            const promptVal = prompt(promptMsg, "");
             if (promptVal === null) return; // Usuario canceló
             clCash = parseFloat(promptVal) || 0;
             if (DOM.cierreClosingCash) DOM.cierreClosingCash.value = clCash;
             if (DOM.modalCierreClosingCash) DOM.modalCierreClosingCash.value = clCash;
         }
 
-        const confirmMsg = `¿Está seguro de generar un nuevo cierre de caja?\n\n• Efectivo Apertura: L ${opCash.toFixed(2)}\n• Efectivo Cierre: L ${clCash.toFixed(2)}\n\nLas ventas activas se reiniciarán a 0.`;
-        if (!confirm(confirmMsg)) return;
-
         const d = generateCierreData(todayInvoices, todayPurchases, null, { openingCash: opCash, closingCash: clCash });
+        const diffInfo = formatCashDifferenceInfo(d.cashDifference);
+
+        const confirmMsg = `¿Está seguro de generar un nuevo cierre de caja?\n\n• Efectivo Apertura: L ${opCash.toFixed(2)}\n• Ventas en Efectivo: +L ${d.cashTotal.toFixed(2)}\n• Gastos del Día: -L ${d.totalPurchases.toFixed(2)}\n• Efectivo Esperado: L ${(d.expectedCash || 0).toFixed(2)}\n• Efectivo Cierre (Conteo): L ${clCash.toFixed(2)}\n• ${diffInfo.rowTitle}: ${diffInfo.label}\n\nLas ventas activas se reiniciarán a 0.`;
+        if (!confirm(confirmMsg)) return;
         const now = new Date();
         const closureNumber = dailyClosures.length + 1;
         const closure = {
@@ -1308,11 +1418,13 @@ function cerrarDiaHandler() {
         updateCierreStatusBar(today);
 
         // Reset current day's opening cash for next day
+        window._isShowingPreliminaryCierre = false;
         setTodayOpeningCash(0);
         if (DOM.cierreOpeningCash) DOM.cierreOpeningCash.value = "";
         if (DOM.cierreClosingCash) DOM.cierreClosingCash.value = "";
         if (DOM.modalCierreOpeningCash) DOM.modalCierreOpeningCash.value = "";
         if (DOM.modalCierreClosingCash) DOM.modalCierreClosingCash.value = "";
+        updateCierreLiveArqueoPreview();
 
         const closureHtml = generateCierreHTML(todayInvoices, closure);
         window._lastGeneratedReport = {
@@ -1346,7 +1458,7 @@ function cerrarDiaHandler() {
         });
         saveToStorage("pi_daily_purchases", dailyPurchases);
 
-        alert("Cierre #" + closureNumber + " generado exitosamente.");
+        alert(`Cierre #${closureNumber} generado exitosamente.\n\nEfectivo esperado: L ${(d.expectedCash || 0).toFixed(2)}\nEfectivo al cierre: L ${clCash.toFixed(2)}\n${diffInfo.rowTitle}: ${diffInfo.label}`);
         updateDashboardStats(); initCharts();
         renderClosureHistory();
         renderInvoicesTable();
@@ -1401,6 +1513,7 @@ if (DOM.btnGenerarReporteFechas) {
         const d = generateCierreData(filtered, rangePurchases, { from, to });
         const html = generateCierreHTML(filtered, d, { title: `REPORTE POR FECHAS: ${from} al ${to}` });
 
+        window._isShowingPreliminaryCierre = false;
         window._lastGeneratedReport = {
             title: `Reporte_${from}_al_${to}`,
             from: from,
@@ -1443,8 +1556,15 @@ function renderClosureHistory() {
             <th style="text-align:right;padding:4px;">Efectivo</th>
             <th style="text-align:right;padding:4px;">Tarjeta</th>
             <th style="text-align:right;padding:4px;">Transf.</th>
+            <th style="text-align:right;padding:4px;">Faltante / Sobrante</th>
         </tr>
-        ${sorted.slice(0, 10).map(c => `<tr style="border-bottom:1px solid var(--border-color);cursor:pointer;" data-closure-date="${c.date}" data-closure-number="${c.number}" data-closure-id="${c.id}">
+        ${sorted.slice(0, 10).map(c => {
+            const hasDiff = c.cashDifference !== undefined && c.cashDifference !== null;
+            const diffInfo = hasDiff ? formatCashDifferenceInfo(c.cashDifference) : null;
+            const diffCell = diffInfo
+                ? `<td style="padding:3px 4px;text-align:right;font-weight:600;color:${diffInfo.color};">${diffInfo.shortLabel}</td>`
+                : `<td style="padding:3px 4px;text-align:right;color:var(--text-muted);">—</td>`;
+            return `<tr style="border-bottom:1px solid var(--border-color);cursor:pointer;" data-closure-date="${c.date}" data-closure-number="${c.number}" data-closure-id="${c.id}">
             <td style="padding:3px 4px;font-weight:bold;">#${c.number}</td>
             <td style="padding:3px 4px;">${c.date}</td>
             <td style="padding:3px 4px;">${c.closedAt}</td>
@@ -1453,8 +1573,10 @@ function renderClosureHistory() {
             <td style="padding:3px 4px;text-align:right;">L ${c.cashTotal.toFixed(2)}</td>
             <td style="padding:3px 4px;text-align:right;">L ${c.cardTotal.toFixed(2)}</td>
             <td style="padding:3px 4px;text-align:right;">L ${c.transferTotal.toFixed(2)}</td>
-        </tr>`).join('')}
-        ${sorted.length > 10 ? `<tr><td colspan="8" style="text-align:center;padding:4px;color:var(--text-muted);">... y ${sorted.length - 10} cierres más</td></tr>` : ''}
+            ${diffCell}
+        </tr>`;
+        }).join('')}
+        ${sorted.length > 10 ? `<tr><td colspan="9" style="text-align:center;padding:4px;color:var(--text-muted);">... y ${sorted.length - 10} cierres más</td></tr>` : ''}
     </table>
     <p style="margin:4px 0 0;font-size:11px;color:var(--text-muted);">Mostrando últimos ${Math.min(sorted.length, 10)} de ${sorted.length} cierres. Haga clic en un cierre para ver el detalle completo.</p>`;
     list.querySelectorAll("tr[data-closure-id]").forEach(row => {
@@ -1466,6 +1588,7 @@ function renderClosureHistory() {
             if (!closure) return;
             const dayInvoices = getInvoicesForClosure(closure);
             const html = generateCierreHTML(dayInvoices, closure);
+            window._isShowingPreliminaryCierre = false;
             window._lastGeneratedReport = {
                 title: `CIERRE #${number} — ${date} (DÍA CERRADO)`,
                 data: closure,
@@ -1937,6 +2060,23 @@ if (DOM.btnSubmitInvoice) {
         DOM.posCustomerName.value = ""; DOM.posCustomerRtn.value = "";
         DOM._billingTableNumber = null; DOM._billingOrderId = null; DOM._billingDinerFilter = null; DOM._paymentDinerFilter = null; DOM._paymentDinerData = null;
         renderCart(); DOM.modalPayment.classList.remove("active"); populateTableSelect(); viewInvoiceTicket(newInvoice.id); updateDashboardStats();
+        if (typeof updateCierreLiveArqueoPreview === "function") updateCierreLiveArqueoPreview();
+    });
+}
+
+if (DOM.btnPrintCustomerBillModal) {
+    DOM.btnPrintCustomerBillModal.addEventListener("click", () => {
+        const billData = getPOSCustomerBillData(DOM._paymentDinerFilter || null);
+        if (!billData) { alert("No hay productos para mostrar en la cuenta."); return; }
+        openCustomerBillModal(billData);
+    });
+}
+
+if (DOM.btnPrintCustomerBillPos) {
+    DOM.btnPrintCustomerBillPos.addEventListener("click", () => {
+        const billData = getPOSCustomerBillData(null);
+        if (!billData) { alert("Agregue productos al carrito o seleccione una mesa con pedido activo."); return; }
+        openCustomerBillModal(billData);
     });
 }
 
@@ -2296,6 +2436,7 @@ function deletePurchase(id) {
     p.deletedAt = new Date().toISOString();
     saveToStorage("pi_daily_purchases", dailyPurchases);
     renderDailyPurchases();
+    if (typeof updateCierreLiveArqueoPreview === "function") updateCierreLiveArqueoPreview();
 }
 
 if (DOM.btnClosePurchaseModal) DOM.btnClosePurchaseModal.addEventListener("click", function() { DOM.modalPurchase.classList.remove("active"); });
@@ -2321,6 +2462,7 @@ if (DOM.purchaseForm) {
         saveToStorage("pi_daily_purchases", dailyPurchases);
         DOM.modalPurchase.classList.remove("active");
         renderDailyPurchases();
+        if (typeof updateCierreLiveArqueoPreview === "function") updateCierreLiveArqueoPreview();
     });
 }
 
@@ -2359,10 +2501,12 @@ function renderKanbanOrders() {
         if (isTableOrder && o.status === "listo") {
             const diners = [...new Set((o.items || []).map(i => i.diner).filter(Boolean))].sort();
             if (diners.length > 1) {
-                facturarBtn = '<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;"><button class="btn btn-sm btn-success btn-bill-table" data-id="' + o.id + '" style="flex:1;font-size:11px;">Todo</button>' + diners.map(d => '<button class="btn btn-sm btn-outline btn-bill-diner" data-id="' + o.id + '" data-diner="' + d + '" style="flex:1;font-size:11px;">Com.' + d + '</button>').join("") + '</div>';
+                facturarBtn = '<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;"><button class="btn btn-sm btn-outline btn-print-table-bill" data-id="' + o.id + '" style="flex:1;font-size:11px;"><i data-lucide="receipt"></i> Cuenta</button><button class="btn btn-sm btn-success btn-bill-table" data-id="' + o.id + '" style="flex:1;font-size:11px;">Todo</button>' + diners.map(d => '<button class="btn btn-sm btn-outline btn-bill-diner" data-id="' + o.id + '" data-diner="' + d + '" style="flex:1;font-size:11px;">Com.' + d + '</button>').join("") + '</div>';
             } else {
-                facturarBtn = '<button class="btn btn-sm btn-success btn-bill-table" data-id="' + o.id + '" style="margin-top:4px;width:100%;"><i data-lucide="banknote"></i> Facturar</button>';
+                facturarBtn = '<div style="margin-top:4px;display:grid;grid-template-columns:1fr 1fr;gap:4px;"><button class="btn btn-sm btn-outline btn-print-table-bill" data-id="' + o.id + '"><i data-lucide="receipt"></i> Cuenta</button><button class="btn btn-sm btn-success btn-bill-table" data-id="' + o.id + '"><i data-lucide="banknote"></i> Facturar</button></div>';
             }
+        } else if (isTableOrder && o.status !== "facturado") {
+            facturarBtn = '<button class="btn btn-sm btn-outline btn-print-table-bill" data-id="' + o.id + '" style="margin-top:4px;width:100%;"><i data-lucide="receipt"></i> Imprimir Cuenta</button>';
         }
         const editBtn = !isTableOrder ? '<button class="btn btn-sm btn-outline edit-order-btn" data-id="' + o.id + '"><i data-lucide="edit-2"></i></button>' : "";
         const card = document.createElement("div"); card.className = "order-kanban-card";
@@ -2386,6 +2530,11 @@ function renderKanbanOrders() {
         }
     }));
     document.querySelectorAll(".edit-order-btn").forEach(b => b.addEventListener("click", () => openOrderModal(b.getAttribute("data-id"))));
+    document.querySelectorAll(".btn-print-table-bill").forEach(b => b.addEventListener("click", () => {
+        const ord = orders.find(o => o.id === b.getAttribute("data-id"));
+        const billData = getTableOrderBillData(ord, null);
+        if (billData) openCustomerBillModal(billData);
+    }));
     document.querySelectorAll(".btn-bill-table").forEach(b => b.addEventListener("click", () => billTableOrder(b.getAttribute("data-id"))));
     document.querySelectorAll(".btn-bill-diner").forEach(b => b.addEventListener("click", () => billTableOrder(b.getAttribute("data-id"), parseInt(b.getAttribute("data-diner")))));
     safeCreateIcons();
@@ -2520,6 +2669,162 @@ if (DOM.btnPrintInvoicePdf) {
         if (typeof html2pdf === "undefined") { alert("La librería PDF no está disponible."); return; }
         const el = DOM.printInvoiceArea;
         if (el) { html2pdf().set({ margin: 5, filename: 'factura.pdf', html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: [80, 297], orientation: 'portrait' } }).from(el).save(); }
+    });
+}
+
+function buildBillTotalsFromItems(items, discountAmount = 0) {
+    let subtotal = items.reduce((s, i) => s + (i.price * i.quantity), 0);
+    let discount = Math.min(parseFloat(discountAmount) || 0, subtotal);
+    let gravado15 = 0, gravado18 = 0, exento = 0;
+    items.forEach(item => {
+        const lt = item.price * item.quantity;
+        if (item.tax === "15%") gravado15 += lt;
+        else if (item.tax === "18%") gravado18 += lt;
+        else exento += lt;
+    });
+    const isv15 = gravado15 * 0.15;
+    const isv18 = gravado18 * 0.18;
+    const totalIsv = isv15 + isv18;
+    const total = subtotal - discount + totalIsv;
+    return { subtotal, discount, exento, gravado15, gravado18, isv15, isv18, totalIsv, total };
+}
+
+function openCustomerBillModal(billData) {
+    if (!billData || !billData.items || billData.items.length === 0) {
+        alert("No hay productos para mostrar en la cuenta del cliente.");
+        return;
+    }
+    const totals = billData.totals || buildBillTotalsFromItems(billData.items, billData.discount || 0);
+    if (DOM.bCompanyName) DOM.bCompanyName.textContent = (config.companyName || "PIAZZA ITALIA").toUpperCase();
+    if (DOM.bCompanyRtn) DOM.bCompanyRtn.textContent = "RTN: " + (config.companyRtn || "");
+    if (DOM.bCompanyAddress) DOM.bCompanyAddress.textContent = config.companyAddress || "";
+    if (DOM.bCompanyEmail) {
+        DOM.bCompanyEmail.textContent = config.companyEmail || "";
+        DOM.bCompanyEmail.style.display = config.companyEmail ? "" : "none";
+    }
+    if (DOM.bBillDate) DOM.bBillDate.textContent = "Fecha: " + getHNDateString() + " " + get24HourTime();
+    if (DOM.bCustomerName) DOM.bCustomerName.textContent = "Cliente: " + (billData.customerName || "Consumidor Final");
+    if (DOM.bTableNumber) {
+        DOM.bTableNumber.textContent = billData.tableNumber ? "Mesa: " + billData.tableNumber : "";
+        DOM.bTableNumber.style.display = billData.tableNumber ? "" : "none";
+    }
+    if (DOM.bWaiterName) {
+        DOM.bWaiterName.textContent = billData.waiterName ? "Mesero: " + billData.waiterName : "";
+        DOM.bWaiterName.style.display = billData.waiterName ? "" : "none";
+    }
+    if (DOM.bDinerLabel) {
+        DOM.bDinerLabel.textContent = billData.dinerLabel || "";
+        DOM.bDinerLabel.style.display = billData.dinerLabel ? "" : "none";
+    }
+    if (DOM.bBillItems) {
+        DOM.bBillItems.innerHTML = billData.items.map(i =>
+            '<tr><td>' + i.quantity + '</td><td>' + i.name + '</td><td style="text-align:right;">' + i.price.toFixed(2) + '</td><td style="text-align:right;">' + (i.price * i.quantity).toFixed(2) + '</td></tr>'
+        ).join("");
+    }
+    if (DOM.bSubtotal) DOM.bSubtotal.textContent = "L " + (totals.subtotal || 0).toFixed(2);
+    if (DOM.bDiscount) DOM.bDiscount.textContent = "L " + (totals.discount || 0).toFixed(2);
+    if (DOM.bDiscountRow) DOM.bDiscountRow.style.display = (totals.discount || 0) > 0 ? "" : "none";
+    if (DOM.bExento) DOM.bExento.textContent = "L " + (totals.exento || 0).toFixed(2);
+    if (DOM.bGravado) DOM.bGravado.textContent = "L " + ((totals.gravado15 || 0) + (totals.gravado18 || 0)).toFixed(2);
+    if (DOM.bIsv) DOM.bIsv.textContent = "L " + (totals.totalIsv || 0).toFixed(2);
+    if (DOM.bTotal) DOM.bTotal.textContent = "L " + (totals.total || 0).toFixed(2);
+    if (DOM.bBillFooter) DOM.bBillFooter.textContent = config.invoiceFooter || "¡Gracias por su preferencia!";
+    if (DOM.modalBillView) DOM.modalBillView.classList.add("active");
+    safeCreateIcons();
+}
+
+function getPOSCustomerBillData(dinerFilter = null) {
+    const priceType = DOM.posPriceType ? DOM.posPriceType.value : "price";
+    const waiterId = DOM.posWaiterSelect ? DOM.posWaiterSelect.value : "";
+    const waiterName = waiterId ? (waiters.find(w => w.id === waiterId)?.name || "") : "";
+    const tableNum = DOM._billingTableNumber || (DOM.posTableSelect && DOM.posTableSelect.value ? parseInt(DOM.posTableSelect.value) : null);
+    const customerName = (DOM.posCustomerName && DOM.posCustomerName.value.trim()) ? DOM.posCustomerName.value.trim() : "Consumidor Final";
+
+    if (cart.length > 0) {
+        const filteredCart = dinerFilter ? cart.filter(i => (i.diner || 1) === dinerFilter) : cart;
+        if (filteredCart.length === 0) return null;
+        const items = filteredCart.map(i => ({
+            name: i.product.name,
+            price: i.product[priceType] || i.product.price,
+            quantity: i.quantity,
+            tax: i.product.tax || "Exento"
+        }));
+        let totals;
+        if (dinerFilter && DOM._paymentDinerData) {
+            totals = DOM._paymentDinerData;
+        } else if (dinerFilter) {
+            const allTotal = cart.reduce((s, i) => s + ((i.product[priceType] || i.product.price) * i.quantity), 0);
+            const sub = items.reduce((s, i) => s + (i.price * i.quantity), 0);
+            const rawDisc = DOM.cartDiscount ? parseFloat(DOM.cartDiscount.value) || 0 : 0;
+            const disc = Math.min(rawDisc, allTotal) * Math.min(sub / (allTotal || 1), 1);
+            totals = buildBillTotalsFromItems(items, disc);
+        } else {
+            calculateCartTotals();
+            totals = DOM._cartTaxData;
+        }
+        const activeDiner = dinerFilter || DOM._billingDinerFilter || null;
+        return {
+            items,
+            totals,
+            customerName,
+            tableNumber: tableNum,
+            waiterName,
+            dinerLabel: activeDiner ? "Comensal #" + activeDiner : ""
+        };
+    }
+
+    if (tableNum) {
+        const tableOrder = orders.find(o => o.tableNumber === tableNum && o.type === "table" && o.status !== "facturado" && !o.archived);
+        if (tableOrder && tableOrder.items && tableOrder.items.length > 0) {
+            return getTableOrderBillData(tableOrder, dinerFilter);
+        }
+    }
+    return null;
+}
+
+function getTableOrderBillData(order, dinerFilter = null) {
+    if (!order || !order.items) return null;
+    const filtered = dinerFilter ? order.items.filter(i => i.diner === dinerFilter) : order.items;
+    if (filtered.length === 0) return null;
+    const items = filtered.map(i => {
+        const prod = products.find(p => p.id === i.productId);
+        return {
+            name: i.name,
+            price: i.price,
+            quantity: i.quantity,
+            tax: i.tax || (prod ? prod.tax : "Exento")
+        };
+    });
+    return {
+        items,
+        totals: buildBillTotalsFromItems(items, 0),
+        customerName: "Mesa " + order.tableNumber,
+        tableNumber: order.tableNumber,
+        waiterName: "",
+        dinerLabel: dinerFilter ? "Comensal #" + dinerFilter : ""
+    };
+}
+
+if (DOM.btnCloseBillView) DOM.btnCloseBillView.addEventListener("click", () => DOM.modalBillView.classList.remove("active"));
+if (DOM.btnCloseBillFooter) DOM.btnCloseBillFooter.addEventListener("click", () => DOM.modalBillView.classList.remove("active"));
+
+if (DOM.btnPrintBill) {
+    DOM.btnPrintBill.addEventListener("click", () => {
+        const content = DOM.printBillArea ? DOM.printBillArea.innerHTML : "";
+        if (!content) return;
+        const win = window.open('', '', 'width=400,height=600');
+        if (win) {
+            win.document.write('<html><head><title>Cuenta del Cliente</title><style>body{font-family:"Courier New",monospace;font-size:11px;width:80mm;margin:0 auto;padding:3mm;color:#000;background:#fff;}table{width:100%;border-collapse:collapse;}th,td{padding:2px 0;font-size:10px;text-align:left;}td:last-child,th:last-child{text-align:right;}td:nth-child(3),th:nth-child(3){text-align:right;}@page{margin:0;size:80mm auto;}</style></head><body>' + content + '<script>window.print();window.close();<' + '/script></body></html>');
+            win.document.close();
+        } else { alert("Permita ventanas emergentes para imprimir."); }
+    });
+}
+
+if (DOM.btnPrintBillPdf) {
+    DOM.btnPrintBillPdf.addEventListener("click", () => {
+        if (typeof html2pdf === "undefined") { alert("La librería PDF no está disponible."); return; }
+        const el = DOM.printBillArea;
+        if (el) { html2pdf().set({ margin: 5, filename: `cuenta_cliente_${getHNDateString()}.pdf`, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: [80, 297], orientation: 'portrait' } }).from(el).save(); }
     });
 }
 

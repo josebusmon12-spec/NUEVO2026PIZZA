@@ -235,7 +235,10 @@
                         </div>
 
                         <div class="cart-actions" style="display:flex;flex-direction:column;gap:8px;">
-                            <button id="btn-send-kitchen" class="btn btn-primary btn-block"><i data-lucide="send"></i> Enviar a Cocina</button>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                                <button id="btn-send-kitchen" class="btn btn-primary btn-block"><i data-lucide="send"></i> Enviar a Cocina</button>
+                                <button id="btn-print-customer-bill-pos" class="btn btn-outline btn-block"><i data-lucide="receipt"></i> Imprimir Cuenta</button>
+                            </div>
                             <button id="btn-checkout" class="btn btn-success btn-block btn-lg"><i data-lucide="banknote"></i> PROCESAR PAGO (F8)</button>
                         </div>
                     </div>
@@ -537,6 +540,16 @@
                                 <input type="number" id="cierre-closing-cash" class="form-control" min="0" step="any" placeholder="0.00" title="Con cuánto efectivo físico se cierra">
                             </div>
                         </div>
+                        <div id="cierre-live-arqueo-preview" style="margin-bottom:10px;padding:8px 10px;border-radius:6px;background:var(--bg-input);border:1px solid var(--border-color);font-size:12px;">
+                            <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
+                                <span>Efectivo esperado en caja:</span>
+                                <strong id="cierre-live-expected">L 0.00</strong>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;">
+                                <span>Faltante / Sobrante:</span>
+                                <strong id="cierre-live-diff" style="color:var(--text-muted);">Ingrese efectivo al cierre</strong>
+                            </div>
+                        </div>
                         <button id="btn-generar-cierre" class="btn btn-primary btn-block"><i data-lucide="calculator"></i> Generar Cierre de Caja</button>
                     </div>
                     <div class="report-card">
@@ -781,8 +794,9 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer">
+            <div class="modal-footer" style="flex-wrap:wrap;gap:8px;">
                 <button id="btn-cancel-payment" class="btn btn-outline">Modificar Carrito</button>
+                <button type="button" id="btn-print-customer-bill-modal" class="btn btn-primary"><i data-lucide="receipt"></i> Imprimir Cuenta</button>
                 <button id="btn-submit-invoice" class="btn btn-success"><i data-lucide="check-circle-2"></i> Emitir Factura e Imprimir</button>
             </div>
         </div>
@@ -1102,6 +1116,71 @@
             <div class="modal-footer" style="border-top: 1px dashed #ccc; flex-direction: column; gap: 8px;">
                 <button id="btn-print-invoice" class="btn btn-primary btn-block"><i data-lucide="printer"></i> Imprimir Ticket</button>
                 <button id="btn-print-invoice-pdf" class="btn btn-outline btn-block"><i data-lucide="download-cloud"></i> Descargar PDF</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Cuenta del Cliente (Pre-Cuenta) -->
+    <div id="modal-bill-view" class="modal-backdrop" style="z-index: 1050;">
+        <div class="modal-box" style="max-width: 450px; background-color: #fff; color: #000;">
+            <div class="modal-header" style="border-bottom: 1px dashed #ccc;">
+                <h3>Cuenta del Cliente (Pre-Cuenta)</h3>
+                <button id="btn-close-bill-view" class="modal-close-btn" style="color:#000;">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 10px 20px;">
+                <div id="print-bill-area" style="font-family: 'Courier New', Courier, monospace; font-size: 12px; line-height: 1.4;">
+                    <div style="text-align: center; margin-bottom: 10px;">
+                        <h2 style="margin: 0; font-size: 15px; font-weight: bold;" id="b-company-name">PIAZZA ITALIA</h2>
+                        <p style="margin: 2px 0;" id="b-company-rtn">RTN: 07031992001425</p>
+                        <p style="margin: 2px 0; font-size: 11px;" id="b-company-address">Zona Centro, El Paraíso, Honduras</p>
+                        <p style="margin: 2px 0; font-size: 11px;" id="b-company-email"></p>
+                    </div>
+                    <div style="border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 6px 0; margin-bottom: 6px; text-align: center;">
+                        <p style="margin: 2px 0; font-size: 13px; font-weight: bold;">CUENTA DEL CLIENTE</p>
+                        <p style="margin: 2px 0; font-size: 10px;">Pre-cuenta informativa</p>
+                    </div>
+                    <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
+                        <p style="margin: 2px 0;" id="b-bill-date"></p>
+                        <p style="margin: 2px 0;" id="b-customer-name"></p>
+                        <p style="margin: 2px 0;" id="b-table-number"></p>
+                        <p style="margin: 2px 0;" id="b-waiter-name"></p>
+                        <p style="margin: 2px 0;" id="b-diner-label"></p>
+                    </div>
+
+                    <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 6px;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid #000;">
+                                <th style="text-align: left; padding-bottom: 4px;">Cant</th>
+                                <th style="text-align: left; padding-bottom: 4px;">Producto</th>
+                                <th style="text-align: right; padding-bottom: 4px;">Precio</th>
+                                <th style="text-align: right; padding-bottom: 4px;">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="b-bill-items"></tbody>
+                    </table>
+
+                    <div style="border-top: 1px dashed #000; padding-top: 4px; text-align: right;">
+                        <p style="margin: 2px 0;">Subtotal: <span id="b-subtotal">L 0.00</span></p>
+                        <p style="margin: 2px 0;" id="b-discount-row">Descuentos: <span id="b-discount">L 0.00</span></p>
+                        <p style="margin: 2px 0;">Exento: <span id="b-exento">L 0.00</span></p>
+                        <p style="margin: 2px 0;">Gravado 15%: <span id="b-gravado">L 0.00</span></p>
+                        <p style="margin: 2px 0;">ISV: <span id="b-isv">L 0.00</span></p>
+                        <p style="margin: 4px 0 2px; font-weight: bold; font-size: 14px;">TOTAL A PAGAR: <span id="b-total">L 0.00</span></p>
+                    </div>
+
+                    <div style="text-align: center; margin-top: 14px; border-top: 1px dashed #000; padding-top: 8px; font-size: 11px;">
+                        <p style="margin: 2px 0; font-weight: bold;">* NO VÁLIDO COMO FACTURA NI RECIBO *</p>
+                        <p style="margin: 2px 0; font-size: 10px;">Solicite su factura fiscal o recibo al pagar</p>
+                        <p style="margin: 4px 0 0;" id="b-bill-footer">¡Gracias por su preferencia!</p>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top: 1px dashed #ccc; flex-direction: column; gap: 8px;">
+                <button id="btn-print-bill" class="btn btn-primary btn-block"><i data-lucide="printer"></i> Imprimir Cuenta</button>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;">
+                    <button id="btn-print-bill-pdf" class="btn btn-outline"><i data-lucide="download-cloud"></i> Descargar PDF</button>
+                    <button id="btn-close-bill-footer" class="btn btn-outline">Volver</button>
+                </div>
             </div>
         </div>
     </div>
