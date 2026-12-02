@@ -1300,28 +1300,50 @@ if (btnCerrarInline) {
     });
 }
 
+let _printCleanupHandler = null;
+function printHtmlContent(html, docTitle) {
+    if (!html) return;
+    const printRoot = document.getElementById("direct-print-root");
+    if (!printRoot) {
+        window.focus();
+        window.print();
+        return;
+    }
+    if (_printCleanupHandler) {
+        _printCleanupHandler();
+    }
+    const prevTitle = document.title;
+    if (docTitle) document.title = docTitle;
+    printRoot.innerHTML = html;
+    document.body.classList.add("direct-printing");
+
+    let cleaned = false;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        document.body.classList.remove("direct-printing");
+        printRoot.innerHTML = "";
+        document.title = prevTitle;
+        window.removeEventListener("afterprint", cleanup);
+        window.removeEventListener("focus", cleanup);
+        _printCleanupHandler = null;
+    };
+    _printCleanupHandler = cleanup;
+    window.addEventListener("afterprint", cleanup);
+    setTimeout(() => {
+        if (!cleaned) window.addEventListener("focus", cleanup, { once: true });
+    }, 600);
+
+    window.focus();
+    window.print();
+}
+
 const btnPrintInline = document.getElementById("btn-print-reporte-inline");
 if (btnPrintInline) {
     btnPrintInline.addEventListener("click", () => {
         const content = document.getElementById("reporte-inline-content");
         if (!content || !content.innerHTML) return;
-        const printWindow = window.open('', '_blank', 'width=700,height=600');
-        const reportHTML = `<html><head><title>Reporte</title>
-        <style>
-            body { font-family: 'Courier New', monospace; font-size: 12px; width: 80mm; margin: 0 auto; padding: 5mm; color: #000; background: #fff; }
-            table { width: 100%; border-collapse: collapse; }
-            th, td { padding: 2px 0; text-align: left; }
-            .text-right { text-align: right; }
-            h2, h3, h4 { margin: 0; }
-            hr { border-top: 1px dashed #000; }
-            @page { margin: 0; size: 80mm auto; }
-        </style></head><body>${content.innerHTML}<script>window.print();window.close();<` + `/script></body></html>`;
-        if (printWindow) {
-            printWindow.document.write(reportHTML);
-            printWindow.document.close();
-        } else {
-            alert("Permita ventanas emergentes para imprimir.");
-        }
+        printHtmlContent(content.innerHTML, "Reporte");
     });
 }
 
@@ -1478,23 +1500,7 @@ if (DOM.btnPrintCierre) {
     DOM.btnPrintCierre.addEventListener("click", () => {
         const content = DOM.cierreReportArea ? DOM.cierreReportArea.innerHTML : "";
         if (!content) return;
-        const printWindow = window.open('', '_blank', 'width=700,height=600');
-        const reportHTML = `<html><head><title>Cierre de Caja</title>
-        <style>
-            body { font-family: 'Courier New', monospace; font-size: 12px; width: 80mm; margin: 0 auto; padding: 5mm; color: #000; background: #fff; }
-            table { width: 100%; border-collapse: collapse; }
-            th, td { padding: 2px 0; text-align: left; }
-            .text-right { text-align: right; }
-            h2, h3, h4 { margin: 0; }
-            hr { border-top: 1px dashed #000; }
-            @page { margin: 0; size: 80mm auto; }
-        </style></head><body>${content}<script>window.print();window.close();<` + `/script></body></html>`;
-        if (printWindow) {
-            printWindow.document.write(reportHTML);
-            printWindow.document.close();
-        } else {
-            alert("Permita ventanas emergentes para imprimir.");
-        }
+        printHtmlContent(content, "Cierre de Caja");
     });
 }
 
@@ -1882,16 +1888,20 @@ if (DOM.btnSendKitchen) {
         const items = cart.map(i => ({ productId: i.product.id, name: i.product.name, price: i.product[priceType] || i.product.price, quantity: i.quantity, tax: i.product.tax || "Exento", diner: i.diner || 1 }));
         const total = items.reduce((s, i) => s + i.price * i.quantity, 0);
         const existing = orders.find(o => o.tableNumber === tableNum && o.type === "table" && o.status !== "facturado");
+        let savedOrder = existing;
         if (existing) {
             existing.items.push(...items);
             existing.total = existing.items.reduce((s, i) => s + i.price * i.quantity, 0);
         } else {
-            orders.push({ id: "to_" + Date.now(), type: "table", tableNumber: tableNum, customer: "Mesa " + tableNum, items: items, total: total, advance: 0, status: "pendiente", date: getHNDateString(), time: new Date().toLocaleTimeString("es-HN", { hour12: false }) });
+            savedOrder = { id: "to_" + Date.now(), type: "table", tableNumber: tableNum, customer: "Mesa " + tableNum, items: items, total: total, advance: 0, status: "pendiente", date: getHNDateString(), time: new Date().toLocaleTimeString("es-HN", { hour12: false }) };
+            orders.push(savedOrder);
         }
         saveToStorage("pi_orders", orders);
         cart = []; if (DOM.cartDiscount) DOM.cartDiscount.value = 0;
         renderCart(); renderPOSProducts(); populateTableSelect();
-        alert("Pedido enviado a cocina para Mesa " + tableNum);
+        if (confirm("Pedido enviado a cocina para Mesa " + tableNum + ".\n\n¿Desea imprimir la comanda ahora?")) {
+            printHtmlContent(generateTableOrderPrintHTML(savedOrder), "Comanda Mesa " + tableNum);
+        }
     });
 }
 
@@ -2501,12 +2511,14 @@ function renderKanbanOrders() {
         if (isTableOrder && o.status === "listo") {
             const diners = [...new Set((o.items || []).map(i => i.diner).filter(Boolean))].sort();
             if (diners.length > 1) {
-                facturarBtn = '<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;"><button class="btn btn-sm btn-outline btn-print-table-bill" data-id="' + o.id + '" style="flex:1;font-size:11px;"><i data-lucide="receipt"></i> Cuenta</button><button class="btn btn-sm btn-success btn-bill-table" data-id="' + o.id + '" style="flex:1;font-size:11px;">Todo</button>' + diners.map(d => '<button class="btn btn-sm btn-outline btn-bill-diner" data-id="' + o.id + '" data-diner="' + d + '" style="flex:1;font-size:11px;">Com.' + d + '</button>').join("") + '</div>';
+                facturarBtn = '<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;"><button class="btn btn-sm btn-outline btn-print-table-kitchen" data-id="' + o.id + '" style="flex:1;font-size:11px;"><i data-lucide="printer"></i> Comanda</button><button class="btn btn-sm btn-outline btn-print-table-bill" data-id="' + o.id + '" style="flex:1;font-size:11px;"><i data-lucide="receipt"></i> Cuenta</button><button class="btn btn-sm btn-success btn-bill-table" data-id="' + o.id + '" style="flex:1;font-size:11px;">Todo</button>' + diners.map(d => '<button class="btn btn-sm btn-outline btn-bill-diner" data-id="' + o.id + '" data-diner="' + d + '" style="flex:1;font-size:11px;">Com.' + d + '</button>').join("") + '</div>';
             } else {
-                facturarBtn = '<div style="margin-top:4px;display:grid;grid-template-columns:1fr 1fr;gap:4px;"><button class="btn btn-sm btn-outline btn-print-table-bill" data-id="' + o.id + '"><i data-lucide="receipt"></i> Cuenta</button><button class="btn btn-sm btn-success btn-bill-table" data-id="' + o.id + '"><i data-lucide="banknote"></i> Facturar</button></div>';
+                facturarBtn = '<div style="margin-top:4px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;"><button class="btn btn-sm btn-outline btn-print-table-kitchen" data-id="' + o.id + '" title="Imprimir Comanda"><i data-lucide="printer"></i></button><button class="btn btn-sm btn-outline btn-print-table-bill" data-id="' + o.id + '"><i data-lucide="receipt"></i> Cuenta</button><button class="btn btn-sm btn-success btn-bill-table" data-id="' + o.id + '"><i data-lucide="banknote"></i> Facturar</button></div>';
             }
         } else if (isTableOrder && o.status !== "facturado") {
-            facturarBtn = '<button class="btn btn-sm btn-outline btn-print-table-bill" data-id="' + o.id + '" style="margin-top:4px;width:100%;"><i data-lucide="receipt"></i> Imprimir Cuenta</button>';
+            facturarBtn = '<div style="margin-top:4px;display:grid;grid-template-columns:1fr 1fr;gap:4px;"><button class="btn btn-sm btn-outline btn-print-table-kitchen" data-id="' + o.id + '"><i data-lucide="printer"></i> Comanda</button><button class="btn btn-sm btn-outline btn-print-table-bill" data-id="' + o.id + '"><i data-lucide="receipt"></i> Cuenta</button></div>';
+        } else if (!isTableOrder) {
+            facturarBtn = '<button class="btn btn-sm btn-primary print-special-order-btn" data-id="' + o.id + '" style="margin-top:6px;width:100%;"><i data-lucide="printer"></i> Imprimir Pedido</button>';
         }
         const editBtn = !isTableOrder ? '<button class="btn btn-sm btn-outline edit-order-btn" data-id="' + o.id + '"><i data-lucide="edit-2"></i></button>' : "";
         const card = document.createElement("div"); card.className = "order-kanban-card";
@@ -2530,6 +2542,14 @@ function renderKanbanOrders() {
         }
     }));
     document.querySelectorAll(".edit-order-btn").forEach(b => b.addEventListener("click", () => openOrderModal(b.getAttribute("data-id"))));
+    document.querySelectorAll(".print-special-order-btn").forEach(b => b.addEventListener("click", () => {
+        const ord = orders.find(o => o.id === b.getAttribute("data-id"));
+        if (ord) printHtmlContent(generateSpecialOrderPrintHTML(ord), "Pedido Especial");
+    }));
+    document.querySelectorAll(".btn-print-table-kitchen").forEach(b => b.addEventListener("click", () => {
+        const ord = orders.find(o => o.id === b.getAttribute("data-id"));
+        if (ord) printHtmlContent(generateTableOrderPrintHTML(ord), "Comanda Mesa " + ord.tableNumber);
+    }));
     document.querySelectorAll(".btn-print-table-bill").forEach(b => b.addEventListener("click", () => {
         const ord = orders.find(o => o.id === b.getAttribute("data-id"));
         const billData = getTableOrderBillData(ord, null);
@@ -2574,6 +2594,107 @@ function openOrderModal(orderId = null) {
 
 if (DOM.btnCloseOrderModal) DOM.btnCloseOrderModal.addEventListener("click", () => DOM.modalOrder.classList.remove("active"));
 if (DOM.btnCancelOrderModal) DOM.btnCancelOrderModal.addEventListener("click", () => DOM.modalOrder.classList.remove("active"));
+
+document.getElementById("btn-print-order-modal")?.addEventListener("click", () => {
+    const orderData = {
+        customer: DOM.orderCustomer ? DOM.orderCustomer.value.trim() : "",
+        phone: DOM.orderPhone ? DOM.orderPhone.value.trim() : "",
+        date: DOM.orderDate ? DOM.orderDate.value : "",
+        time: DOM.orderTime ? DOM.orderTime.value : "",
+        details: DOM.orderDetails ? DOM.orderDetails.value.trim() : "",
+        total: DOM.orderTotal ? parseFloat(DOM.orderTotal.value) || 0 : 0,
+        advance: DOM.orderAdvance ? parseFloat(DOM.orderAdvance.value) || 0 : 0,
+        status: DOM.orderStatus ? DOM.orderStatus.value : "pendiente"
+    };
+    if (!orderData.customer && !orderData.details) {
+        alert("Complete al menos el cliente o los detalles del pedido para imprimir.");
+        return;
+    }
+    printHtmlContent(generateSpecialOrderPrintHTML(orderData), "Pedido Especial");
+});
+
+function generateSpecialOrderPrintHTML(o) {
+    if (!o) return "";
+    const total = parseFloat(o.total) || 0;
+    const advance = parseFloat(o.advance) || 0;
+    const balance = Math.max(0, total - advance);
+    const statusLabels = {
+        "pendiente": "Pendiente por Iniciar",
+        "producción": "En Preparación",
+        "listo": "Listo para Servir",
+        "entregado": "Entregado / Cerrado"
+    };
+    const statusText = statusLabels[o.status] || o.status || "";
+    return `
+<div style="text-align:center;margin-bottom:8px;">
+    <h2 style="margin:0;font-size:15px;font-weight:bold;">${(config.companyName || "PIAZZA ITALIA").toUpperCase()}</h2>
+    <p style="margin:2px 0;">RTN: ${config.companyRtn || ""}</p>
+    <p style="margin:2px 0;font-size:10px;">${config.companyAddress || ""}</p>
+</div>
+<div style="border-top:1px dashed #000;border-bottom:1px dashed #000;padding:5px 0;margin-bottom:6px;text-align:center;">
+    <p style="margin:0;font-size:13px;font-weight:bold;">PEDIDO ESPECIAL / ENCARGO</p>
+    <p style="margin:2px 0 0;font-size:10px;">Impreso: ${getHNDateString()} ${get24HourTime()}</p>
+</div>
+<div style="border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px;">
+    <p style="margin:2px 0;"><strong>Cliente:</strong> ${o.customer || "-"}</p>
+    <p style="margin:2px 0;"><strong>Teléfono:</strong> ${o.phone || "-"}</p>
+    <p style="margin:2px 0;"><strong>Entrega:</strong> ${o.date || "-"} ${o.time || ""}</p>
+    <p style="margin:2px 0;"><strong>Estado:</strong> ${statusText}</p>
+</div>
+<div style="border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px;">
+    <p style="margin:2px 0;font-weight:bold;">Detalle del Encargo:</p>
+    <p style="margin:2px 0;white-space:pre-wrap;">${o.details || "-"}</p>
+</div>
+<div style="text-align:right;margin-bottom:8px;">
+    <p style="margin:2px 0;">Total del Encargo: <strong>L ${total.toFixed(2)}</strong></p>
+    <p style="margin:2px 0;">Anticipo / Prima: <strong>L ${advance.toFixed(2)}</strong></p>
+    <p style="margin:4px 0 2px;font-size:13px;font-weight:bold;">SALDO PENDIENTE: L ${balance.toFixed(2)}</p>
+</div>
+<div style="text-align:center;border-top:1px dashed #000;padding-top:6px;font-size:10px;">
+    <p style="margin:2px 0;">${config.invoiceFooter || "¡Gracias por su preferencia!"}</p>
+</div>`;
+}
+
+function generateTableOrderPrintHTML(o) {
+    if (!o) return "";
+    const itemsHtml = (o.items || []).map(i =>
+        `<tr>
+            <td style="font-weight:bold;">${i.quantity}x</td>
+            <td>${i.name}${i.diner ? ` (Com.${i.diner})` : ""}</td>
+            <td style="text-align:right;">L ${(i.price * i.quantity).toFixed(2)}</td>
+        </tr>`
+    ).join("");
+    const totals = buildBillTotalsFromItems(
+        (o.items || []).map(i => {
+            const prod = products.find(p => p.id === i.productId);
+            return { name: i.name, price: i.price, quantity: i.quantity, tax: i.tax || (prod ? prod.tax : "Exento") };
+        }),
+        0
+    );
+    return `
+<div style="text-align:center;margin-bottom:8px;">
+    <h2 style="margin:0;font-size:15px;font-weight:bold;">${(config.companyName || "PIAZZA ITALIA").toUpperCase()}</h2>
+</div>
+<div style="border-top:1px dashed #000;border-bottom:1px dashed #000;padding:5px 0;margin-bottom:6px;text-align:center;">
+    <p style="margin:0;font-size:13px;font-weight:bold;">COMANDA — MESA ${o.tableNumber}</p>
+    <p style="margin:2px 0 0;font-size:10px;">${o.date || getHNDateString()} ${o.time || get24HourTime()}</p>
+</div>
+<table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:6px;">
+    <thead>
+        <tr style="border-bottom:1px solid #000;">
+            <th style="text-align:left;">Cant</th>
+            <th style="text-align:left;">Producto</th>
+            <th style="text-align:right;">Subt.</th>
+        </tr>
+    </thead>
+    <tbody>${itemsHtml}</tbody>
+</table>
+<div style="border-top:1px dashed #000;padding-top:4px;text-align:right;">
+    <p style="margin:2px 0;">Subtotal: L ${totals.subtotal.toFixed(2)}</p>
+    <p style="margin:2px 0;">ISV: L ${totals.totalIsv.toFixed(2)}</p>
+    <p style="margin:2px 0;font-weight:bold;font-size:13px;">TOTAL: L ${totals.total.toFixed(2)}</p>
+</div>`;
+}
 
 if (DOM.orderForm) {
     DOM.orderForm.addEventListener("submit", (e) => {
@@ -2656,11 +2777,7 @@ if (DOM.btnPrintInvoice) {
     DOM.btnPrintInvoice.addEventListener("click", () => {
         const content = DOM.printInvoiceArea ? DOM.printInvoiceArea.innerHTML : "";
         if (!content) return;
-        const win = window.open('', '', 'width=400,height=600');
-        if (win) {
-            win.document.write('<html><head><title>Imprimir</title><style>body{font-family:"Courier New",monospace;font-size:11px;width:80mm;margin:0 auto;padding:3mm;color:#000;background:#fff;}table{width:100%;border-collapse:collapse;}th,td{padding:2px 0;font-size:10px;text-align:left;}td:last-child,th:last-child{text-align:right;}@page{margin:0;size:80mm auto;}</style></head><body>' + content + '<script>window.print();window.close();<' + '/script></body></html>');
-            win.document.close();
-        } else { alert("Permita ventanas emergentes para imprimir."); }
+        printHtmlContent(content, "Factura / Recibo");
     });
 }
 
@@ -2812,11 +2929,7 @@ if (DOM.btnPrintBill) {
     DOM.btnPrintBill.addEventListener("click", () => {
         const content = DOM.printBillArea ? DOM.printBillArea.innerHTML : "";
         if (!content) return;
-        const win = window.open('', '', 'width=400,height=600');
-        if (win) {
-            win.document.write('<html><head><title>Cuenta del Cliente</title><style>body{font-family:"Courier New",monospace;font-size:11px;width:80mm;margin:0 auto;padding:3mm;color:#000;background:#fff;}table{width:100%;border-collapse:collapse;}th,td{padding:2px 0;font-size:10px;text-align:left;}td:last-child,th:last-child{text-align:right;}td:nth-child(3),th:nth-child(3){text-align:right;}@page{margin:0;size:80mm auto;}</style></head><body>' + content + '<script>window.print();window.close();<' + '/script></body></html>');
-            win.document.close();
-        } else { alert("Permita ventanas emergentes para imprimir."); }
+        printHtmlContent(content, "Cuenta del Cliente");
     });
 }
 
