@@ -2520,9 +2520,12 @@ function renderKanbanOrders() {
         } else if (!isTableOrder) {
             facturarBtn = '<button class="btn btn-sm btn-primary print-special-order-btn" data-id="' + o.id + '" style="margin-top:6px;width:100%;"><i data-lucide="printer"></i> Imprimir Pedido</button>';
         }
+        const cancelTableBtn = (isTableOrder && o.status !== "facturado")
+            ? '<button class="btn btn-sm btn-danger btn-cancel-table-order" data-id="' + o.id + '" style="margin-top:4px;width:100%;"><i data-lucide="x-circle"></i> Cancelar Pedido</button>'
+            : "";
         const editBtn = !isTableOrder ? '<button class="btn btn-sm btn-outline edit-order-btn" data-id="' + o.id + '"><i data-lucide="edit-2"></i></button>' : "";
         const card = document.createElement("div"); card.className = "order-kanban-card";
-        card.innerHTML = prefix + '<strong>' + (isTableOrder ? '' : o.customer) + '</strong>' + (isTableOrder ? '' : '<br><small>Tel: ' + o.phone + '</small>') + detailsHtml + '<small>' + (isTableOrder ? 'Creado: ' + o.date : 'Entrega: ' + o.date) + '</small><br><strong>Total: L ' + o.total.toFixed(2) + '</strong>' + (o.advance > 0 ? '<br><small>Anticipo: L ' + o.advance.toFixed(2) + '</small>' : '') + '<div class="action-flex" style="margin-top:6px;"><select class="form-control status-change-select" data-id="' + o.id + '" style="flex:1;">' + statusOptions + '</select>' + editBtn + '</div>' + facturarBtn;
+        card.innerHTML = prefix + '<strong>' + (isTableOrder ? '' : o.customer) + '</strong>' + (isTableOrder ? '' : '<br><small>Tel: ' + o.phone + '</small>') + detailsHtml + '<small>' + (isTableOrder ? 'Creado: ' + o.date : 'Entrega: ' + o.date) + '</small><br><strong>Total: L ' + o.total.toFixed(2) + '</strong>' + (o.advance > 0 ? '<br><small>Anticipo: L ' + o.advance.toFixed(2) + '</small>' : '') + '<div class="action-flex" style="margin-top:6px;"><select class="form-control status-change-select" data-id="' + o.id + '" style="flex:1;">' + statusOptions + '</select>' + editBtn + '</div>' + facturarBtn + cancelTableBtn;
         if (o.status === "pendiente") DOM.ordersPending.appendChild(card);
         else if (o.status === "cocina" || o.status === "producción") DOM.ordersProduction.appendChild(card);
         else if (o.status === "listo") DOM.ordersReady.appendChild(card);
@@ -2555,9 +2558,30 @@ function renderKanbanOrders() {
         const billData = getTableOrderBillData(ord, null);
         if (billData) openCustomerBillModal(billData);
     }));
+    document.querySelectorAll(".btn-cancel-table-order").forEach(b => b.addEventListener("click", () => cancelTableOrder(b.getAttribute("data-id"))));
     document.querySelectorAll(".btn-bill-table").forEach(b => b.addEventListener("click", () => billTableOrder(b.getAttribute("data-id"))));
     document.querySelectorAll(".btn-bill-diner").forEach(b => b.addEventListener("click", () => billTableOrder(b.getAttribute("data-id"), parseInt(b.getAttribute("data-diner")))));
     safeCreateIcons();
+}
+
+function cancelTableOrder(orderId) {
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return;
+    const msg = `¿Está seguro de cancelar el pedido de la Mesa ${order.tableNumber}?\n\nSe borrará el pedido de este panel y la mesa quedará disponible.`;
+    if (!confirm(msg)) return;
+    orders = orders.filter(o => o.id !== orderId);
+    saveToStorage("pi_orders", orders);
+    if (DOM._billingOrderId === orderId) {
+        cart = [];
+        if (DOM.cartDiscount) DOM.cartDiscount.value = 0;
+        DOM._billingOrderId = null;
+        DOM._billingTableNumber = null;
+        DOM._billingDinerFilter = null;
+        renderCart();
+    }
+    renderKanbanOrders();
+    populateTableSelect();
+    renderTables();
 }
 
 function billTableOrder(orderId, dinerFilter) {
